@@ -1,0 +1,12 @@
+const express = require("express");
+const communityController = require("../controllers/community.controller");
+const { requireAuth, optionalAuth } = require("../middleware/auth");
+
+const router = express.Router();
+
+router.post("/", requireAuth, communityController.createCommunity);
+router.get("/:name", optionalAuth, communityController.getCommunityByName);
+router.post("/:name/join", requireAuth, communityController.joinCommunity);
+router.delete("/:name/join", requireAuth, communityController.leaveCommunity);
+
+module.exports = router;
