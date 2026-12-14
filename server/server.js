@@ -1,0 +1,29 @@
+require("dotenv").config();
+
+const app = require("./app");
+const connectDB = require("./config/db");
+
+const PORT = process.env.PORT || 5000;
+
+async function startServer() {
+  try {
+    if (process.env.MONGO_URI) {
+      await connectDB();
+    } else if (process.env.NODE_ENV === "production") {
+      throw new Error("MONGO_URI is required");
+    } else {
+      console.warn("Running without MongoDB");
+    }
+
+    app.listen(PORT, () => {
+      console.log(
+        `Server running at http://localhost:${PORT}`
+      );
+    });
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
+startServer();
