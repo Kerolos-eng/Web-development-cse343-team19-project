@@ -1,0 +1,34 @@
+const users = require("../services/user.service");
+const { listActivity } = require("../services/profileActivity.service");
+
+async function getProfile(req, res) {
+  const account = await users.findPublicUser(req.validated.params.username);
+  res.json({ user: users.toPublicUser(account) });
+}
+
+async function updateProfile(req, res) {
+  const user = await users.updateProfile(req.user._id, req.validated.body);
+  res.set("Cache-Control", "no-store").json({ user });
+}
+
+async function getPosts(req, res) {
+  res.json(
+    await listActivity(
+      req.validated.params.username,
+      "posts",
+      req.validated.query
+    )
+  );
+}
+
+async function getComments(req, res) {
+  res.json(
+    await listActivity(
+      req.validated.params.username,
+      "comments",
+      req.validated.query
+    )
+  );
+}
+
+module.exports = { getProfile, updateProfile, getPosts, getComments };

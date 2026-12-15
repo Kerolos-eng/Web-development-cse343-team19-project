@@ -61,6 +61,11 @@ npm run dev
 - Backend: http://localhost:5000
 - API health check: http://localhost:5000/api/health
 
+## Authentication and Profiles
+
+See the [setup and integration notes](docs/auth-profile.md) and the
+[OpenAPI reference](docs/auth-profile.openapi.yaml).
+
 ## Repository Structure
 
 - `client/` — React frontend

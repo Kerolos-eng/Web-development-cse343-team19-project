@@ -1,8 +1,10 @@
-
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
+
+const authRoutes = require("./routes/auth.routes");
+const userRoutes = require("./routes/user.routes");
 
 const app = express();
 
@@ -21,6 +23,12 @@ app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 300,
+    message: {
+      error: {
+        code: "RATE_LIMITED",
+        message: "Too many requests. Try again later.",
+      },
+    },
   })
 );
 
@@ -31,7 +39,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Feature routes will be registered here.
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
@@ -43,17 +52,13 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error(err);
-
   const status = err.status || 500;
+  if (status >= 500) console.error("API request failed", req.method, status);
 
   res.status(status).json({
     error: {
-      code: err.code || "SERVER_ERROR",
-      message:
-        status >= 500
-          ? "Internal server error"
-          : err.message,
+      code: status >= 500 ? "SERVER_ERROR" : err.code || "VALIDATION_ERROR",
+      message: status >= 500 ? "Internal server error" : err.message,
     },
   });
 });
