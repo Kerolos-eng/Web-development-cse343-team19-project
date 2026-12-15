@@ -1,0 +1,366 @@
+import { useEffect, useRef } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { getActivity, getProfile } from "../api/users";
+import Avatar from "../components/Avatar";
+import { useAuth } from "../hooks/useAuth";
+
+const publicTabs = ["Overview", "Posts", "Comments"];
+const ownerTabs = ["Saved", "Upvoted", "Downvoted"];
+const placeholders = {
+  saved: "Saved items will appear here when saving is available.",
+  upvoted: "Upvoted posts will appear here when voting is available.",
+  downvoted: "Downvoted posts will appear here when voting is available.",
+};
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function useActivity(username, type) {
+  return useInfiniteQuery({
+    queryKey: ["profile-activity", username, type],
+    queryFn: ({ pageParam, signal }) =>
+      getActivity(username, type, pageParam, signal),
+    initialPageParam: undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    retry: false,
+    meta: { public: true },
+  });
+}
+
+function ActivityState({ title, description }) {
+  return (
+    <div className="activity-state">
+      <span aria-hidden="true" className="thread-mark activity-mark">
+        <i />
+        <i />
+      </span>
+      <h2 className="text-lg font-bold">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+    </div>
+  );
+}
+
+function ActivityError({ label, onRetry }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-3 border-b border-sand px-3 py-4"
+      role="alert"
+    >
+      <p className="text-sm">Couldn’t load {label}.</p>
+      <button type="button" className="button-secondary" onClick={onRetry}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function ActivityList({ items, username }) {
+  return (
+    <ul className="divide-y divide-sand border-b border-sand">
+      {items.map(({ item, type }) => (
+        <li key={`${type}:${item._id}`} className="space-y-2 px-3 py-4 sm:py-5">
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+            <span className="font-bold text-ink">u/{username}</span>
+            <span>{type === "posts" ? "posted" : "commented"}</span>
+            <span aria-hidden="true">·</span>
+            <time dateTime={item.createdAt}>
+              {dateFormat.format(new Date(item.createdAt))}
+            </time>
+          </p>
+          {item.title && (
+            <h2 className="break-words text-lg font-bold">{item.title}</h2>
+          )}
+          {item.body && (
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+              {item.body}
+            </p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProfileActivity({ username, type }) {
+  const activity = useActivity(username, type);
+  if (activity.isPending)
+    return (
+      <p role="status" className="activity-state text-muted">
+        Loading {type}…
+      </p>
+    );
+  const items =
+    activity.data?.pages.flatMap((page) =>
+      page.items.map((item) => ({ item, type }))
+    ) ?? [];
+  if (activity.isError && !items.length) {
+    return <ActivityError label={type} onRetry={() => activity.refetch()} />;
+  }
+  if (!activity.data.pages[0].available) {
+    return (
+      <ActivityState
+        title={`${type === "posts" ? "Posts" : "Comments"} are currently unavailable.`}
+      />
+    );
+  }
+
+  if (!items.length) return <ActivityState title={`No ${type} yet.`} />;
+  return (
+    <>
+      <ActivityList items={items} username={username} />
+      {activity.isError && (
+        <ActivityError
+          label={activity.isFetchNextPageError ? `more ${type}` : type}
+          onRetry={() =>
+            activity.isFetchNextPageError
+              ? activity.fetchNextPage()
+              : activity.refetch()
+          }
+        />
+      )}
+      {activity.hasNextPage && !activity.isFetchNextPageError && (
+        <button
+          type="button"
+          className="button-secondary my-4"
+          disabled={activity.isFetchingNextPage}
+          onClick={() => activity.fetchNextPage()}
+        >
+          {activity.isFetchingNextPage ? "Loading…" : `Load more ${type}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+function Overview({ username }) {
+  const posts = useActivity(username, "posts");
+  const comments = useActivity(username, "comments");
+  const sources = [
+    ["posts", posts],
+    ["comments", comments],
+  ];
+  const items = sources
+    .flatMap(([type, query]) =>
+      (query.data?.pages[0]?.items ?? []).map((item) => ({ type, item }))
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(b.item.createdAt) - Date.parse(a.item.createdAt) ||
+        b.item._id.localeCompare(a.item._id)
+    )
+    .slice(0, 20);
+  const allAvailable = sources.every(
+    ([, query]) => query.data?.pages[0]?.available && !query.isError
+  );
+  const allUnavailable = sources.every(
+    ([, query]) => query.data?.pages[0]?.available === false && !query.isError
+  );
+
+  return (
+    <>
+      {sources.map(([type, query]) => {
+        if (query.isError)
+          return (
+            <ActivityError
+              key={type}
+              label={type}
+              onRetry={() => query.refetch()}
+            />
+          );
+        if (query.isPending)
+          return (
+            <p
+              key={type}
+              role="status"
+              className="px-3 py-4 text-sm text-muted"
+            >
+              Loading {type}…
+            </p>
+          );
+        if (!allUnavailable && !query.data.pages[0].available) {
+          return (
+            <p
+              key={type}
+              className="border-b border-sand px-3 py-4 text-sm text-muted"
+            >
+              Profile {type} are currently unavailable.
+            </p>
+          );
+        }
+        return null;
+      })}
+      {items.length > 0 && <ActivityList items={items} username={username} />}
+      {!items.length && allAvailable && (
+        <ActivityState
+          title="No posts or comments yet."
+          description="Posts and comments will appear here."
+        />
+      )}
+      {allUnavailable && (
+        <ActivityState title="Profile activity is currently unavailable." />
+      )}
+    </>
+  );
+}
+
+export default function ProfilePage() {
+  const { username: routeUsername } = useParams();
+  const username = routeUsername.trim().toLowerCase();
+  const { user: currentUser, isLoading, restoreError } = useAuth();
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const tabsRef = useRef(null);
+  const profile = useQuery({
+    queryKey: ["profile", username],
+    queryFn: ({ signal }) => getProfile(username, signal),
+    retry: false,
+    meta: { public: true },
+  });
+
+  const user = profile.data;
+  const isOwner = Boolean(user && currentUser?._id === user._id);
+  const tabs = isOwner ? [...publicTabs, ...ownerTabs] : publicTabs;
+  const requestedTab = params.get("tab");
+  const tab = tabs.some((label) => label.toLowerCase() === requestedTab)
+    ? requestedTab
+    : "overview";
+  const waitingForOwner = Boolean(
+    requestedTab &&
+    Object.hasOwn(placeholders, requestedTab) &&
+    (isLoading || restoreError)
+  );
+
+  useEffect(() => {
+    if (!user || !requestedTab || requestedTab === tab || waitingForOwner)
+      return;
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("tab");
+        return next;
+      },
+      { replace: true, state }
+    );
+  }, [requestedTab, setParams, state, tab, user, waitingForOwner]);
+
+  useEffect(() => {
+    const list = tabsRef.current;
+    const active = list?.querySelector('[aria-current="page"]');
+    if (!active) return;
+
+    const start = active.offsetLeft;
+    const end = start + active.offsetWidth;
+    if (start < list.scrollLeft) list.scrollLeft = start;
+    else if (end > list.scrollLeft + list.clientWidth)
+      list.scrollLeft = end - list.clientWidth;
+  }, [isOwner, tab, user]);
+
+  if (profile.isPending)
+    return (
+      <p role="status" className="px-3 text-muted">
+        Loading profile…
+      </p>
+    );
+  if (profile.isError && !user) {
+    const missing = [400, 404].includes(profile.error.response?.status);
+    return (
+      <div className="activity-state">
+        <h1 className="page-heading">
+          {missing ? "Profile not found" : "Profile unavailable"}
+        </h1>
+        {missing ? (
+          <Link className="button-secondary mt-4" to="/">
+            Go home
+          </Link>
+        ) : (
+          <button
+            className="button-secondary mt-4"
+            onClick={() => profile.refetch()}
+          >
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="profile-layout">
+      <header className="profile-header">
+        <div className="profile-banner" aria-hidden="true" />
+        <div className="relative -mt-9 flex items-end justify-between gap-3 px-3 sm:px-5">
+          <div className="rounded-full border-4 border-white">
+            <Avatar username={user.username} avatarUrl={user.avatarUrl} large />
+          </div>
+          {isOwner && (
+            <Link to="/settings/profile" className="button-secondary mb-1">
+              Edit profile
+            </Link>
+          )}
+        </div>
+        <h1 className="mt-2 break-all px-3 text-2xl font-bold tracking-tight sm:px-5 sm:text-[2rem]">
+          {user.username}
+        </h1>
+        <p className="px-3 pt-1 text-sm text-muted sm:px-5">
+          u/{user.username}
+        </p>
+      </header>
+
+      <aside className="profile-about">
+        <h2 className="text-sm font-bold">About</h2>
+        {user.bio && (
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
+            {user.bio}
+          </p>
+        )}
+        <p className="mt-2 text-sm text-muted">
+          Joined{" "}
+          <time dateTime={user.createdAt}>
+            {dateFormat.format(new Date(user.createdAt))}
+          </time>
+        </p>
+      </aside>
+
+      <section className="profile-activity" aria-label="Profile activity">
+        {state?.notice && (
+          <p role="status" className="notice-success mb-3">
+            {state.notice}
+          </p>
+        )}
+        <nav ref={tabsRef} aria-label="Activity tabs" className="profile-tabs">
+          {tabs.map((label) => {
+            const id = label.toLowerCase();
+            const next = new URLSearchParams(params);
+            if (id === "overview") next.delete("tab");
+            else next.set("tab", id);
+            return (
+              <Link
+                key={id}
+                to={{ search: next.toString() }}
+                preventScrollReset
+                aria-current={tab === id ? "page" : undefined}
+                className="profile-tab"
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+        {tab === "overview" ? (
+          <Overview username={user.username} />
+        ) : Object.hasOwn(placeholders, tab) ? (
+          <ActivityState
+            title={`${tabs.find((label) => label.toLowerCase() === tab)} activity`}
+            description={placeholders[tab]}
+          />
+        ) : (
+          <ProfileActivity username={user.username} type={tab} />
+        )}
+      </section>
+    </div>
+  );
+}
