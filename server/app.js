@@ -5,7 +5,7 @@ const { rateLimit } = require("express-rate-limit");
 
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
-
+const communityRoutes = require("./routes/community.routes");
 const app = express();
 
 app.use(helmet());
@@ -41,6 +41,7 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/communities", communityRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
