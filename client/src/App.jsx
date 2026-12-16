@@ -9,11 +9,8 @@ import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import CommunityPage from "./pages/CommunityPage";
 import CreateCommunityPage from "./pages/CreateCommunityPage";
-<<<<<<< HEAD
 import ManageCommunitiesPage from "./pages/ManageCommunitiesPage";
-=======
 import SearchPage from "./pages/SearchPage";
->>>>>>> origin/main
 
 function HomePage() {
   const { user, isLoading } = useAuth();
