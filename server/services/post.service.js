@@ -159,10 +159,55 @@ async function getPostById({ id, user }) {
     isModerator: canModerate(user, post.communityId),
   };
 }
+function postNotFound() {
+  return new AppError("POST_NOT_FOUND", "Post not found", 404);
+}
 
+async function findActivePost(id) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw postNotFound();
+  }
+
+  const post = await Post.findOne({ _id: id, status: "active" });
+  if (!post) {
+    throw postNotFound();
+  }
+  return post;
+}
+
+async function updatePost({ id, user, body }) {
+  const post = await findActivePost(id);
+
+  if (String(post.authorId) !== String(user._id)) {
+    throw new AppError("FORBIDDEN", "Not authorized to edit this post", 403);
+  }
+
+  post.body = body;
+  post.editedAt = new Date();
+  await post.save();
+
+  return getPostById({ id, user });
+}
+
+async function deletePost({ id, user }) {
+  const post = await findActivePost(id);
+  const community = await Community.findById(post.communityId);
+  const isAuthor = String(post.authorId) === String(user._id);
+
+  if (!isAuthor && !canModerate(user, community)) {
+    throw new AppError("FORBIDDEN", "Not authorized to delete this post", 403);
+  }
+
+  post.status = isAuthor ? "deleted" : "removed";
+  await post.save();
+
+  return { postId: post._id, status: post.status };
+}
 module.exports = {
   createPost,
   getCommunityPosts,
   getFeed,
   getPostById,
+  updatePost,
+  deletePost,
 };

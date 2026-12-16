@@ -3,8 +3,8 @@ const AppError = require("../errors/AppError");
 const {
   createPostSchema,
   listPostsQuerySchema,
+  updatePostSchema,
 } = require("../validators/post.validator");
-
 function parseListQuery(query) {
   const parsed = listPostsQuerySchema.safeParse(query);
   if (!parsed.success) {
@@ -84,10 +84,47 @@ async function getPost(req, res, next) {
     return next(err);
   }
 }
+async function updatePost(req, res, next) {
+  try {
+    const parsed = updatePostSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: parsed.error.issues[0].message,
+        },
+      });
+    }
 
+    const post = await postService.updatePost({
+      id: req.params.id,
+      user: req.user,
+      body: parsed.data.body,
+    });
+
+    return res.status(200).json({ post });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function deletePost(req, res, next) {
+  try {
+    const result = await postService.deletePost({
+      id: req.params.id,
+      user: req.user,
+    });
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return next(err);
+  }
+}
 module.exports = {
   createPost,
   getCommunityPosts,
   getFeed,
   getPost,
+  updatePost,
+  deletePost,
 };

@@ -8,5 +8,6 @@ router.post("/communities/:name/posts", requireAuth, postController.createPost);
 router.get("/communities/:name/posts", postController.getCommunityPosts);
 router.get("/feed", optionalAuth, postController.getFeed);
 router.get("/posts/:id", optionalAuth, postController.getPost);
-
+router.patch("/posts/:id", requireAuth, postController.updatePost);
+router.delete("/posts/:id", requireAuth, postController.deletePost);
 module.exports = router;

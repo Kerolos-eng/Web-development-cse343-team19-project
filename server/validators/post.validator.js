@@ -24,8 +24,14 @@ const listPostsQuerySchema = z.object({
     .max(50, "Limit must be at most 50")
     .default(20),
 });
-
+const updatePostSchema = z.object({
+  body: z
+    .string("Body is required")
+    .trim()
+    .max(40000, "Body must be at most 40000 characters"),
+});
 module.exports = {
   createPostSchema,
   listPostsQuerySchema,
+  updatePostSchema,
 };
