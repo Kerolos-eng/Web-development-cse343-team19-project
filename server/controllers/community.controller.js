@@ -100,8 +100,22 @@ async function leaveCommunity(req, res, next) {
   }
 }
 
+async function listCommunities(req, res, next) {
+  try {
+    const currentUserId = getUserId(req);
+    const communities = await communityService.listCommunities({
+      currentUserId,
+    });
+
+    return res.status(200).json({ communities });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   createCommunity,
+  listCommunities,
   getCommunityByName,
   joinCommunity,
   leaveCommunity,

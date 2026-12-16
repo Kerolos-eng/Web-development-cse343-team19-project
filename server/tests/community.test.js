@@ -199,4 +199,28 @@ describe("Community API routes", () => {
     expect(res.body.memberCount).toBe(1);
     expect(res.body.isMember).toBe(false);
   });
+
+  test("GET /api/communities returns communities list", async () => {
+    const mockCommunities = [
+      {
+        _id: "507f1f77bcf86cd799439099",
+        name: "webdev",
+        description: "All about web dev",
+        memberCount: 5,
+        isMember: true,
+        isModerator: false,
+      },
+    ];
+    communityService.listCommunities.mockResolvedValue(mockCommunities);
+
+    const res = await request(app)
+      .get("/api/communities")
+      .set("x-test-user-id", userId);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.communities).toEqual(mockCommunities);
+    expect(communityService.listCommunities).toHaveBeenCalledWith({
+      currentUserId: userId,
+    });
+  });
 });

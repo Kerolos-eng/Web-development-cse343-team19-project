@@ -9,6 +9,7 @@ import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import CommunityPage from "./pages/CommunityPage";
 import CreateCommunityPage from "./pages/CreateCommunityPage";
+import ManageCommunitiesPage from "./pages/ManageCommunitiesPage";
 import SearchPage from "./pages/SearchPage";
 
 function HomePage() {
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="user/:username" element={<ProfilePage />} />
+          <Route path="communities" element={<ManageCommunitiesPage />} />
           <Route path="r/:name" element={<CommunityPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route element={<ProtectedRoute />}>
