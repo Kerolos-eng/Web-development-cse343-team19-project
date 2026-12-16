@@ -1,0 +1,814 @@
+openapi: 3.0.3
+info:
+  title: Threadline (Reddit Clone) API
+  version: 1.0.0
+  description: >
+    Consolidated OpenAPI 3 specification for all implemented endpoints on the
+    Express backend (Health, Auth, Users, Communities, and AI Post Summary).
+    All errors follow the uniform `{ error: { code, message } }` format.
+servers:
+  - url: http://localhost:5000/api
+    description: Local development server
+tags:
+  - name: Health
+    description: Service health check
+  - name: Authentication
+    description: Registration, login, and current session (Member 1)
+  - name: Profiles
+    description: User profiles and activity feeds (Member 1)
+  - name: Communities
+    description: Community creation, details, and membership (Member 2)
+  - name: AI Summary
+    description: AI-powered post summarization (Member 6)
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: API health check
+      responses:
+        "200":
+          description: Server is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status:
+                    type: string
+                    example: OK
+                  message:
+                    type: string
+                    example: Reddit Clone API is running
+
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Create an account and start a session
+      description: Usernames and email addresses are trimmed and stored in lowercase. Limited to 10 attempts per IP per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              username: thread_reader
+              email: thread-reader@example.test
+              password: StrongPassword123!
+      responses:
+        "201":
+          $ref: "#/components/responses/Registered"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/DuplicateAccount"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Sign in with a username or email
+      description: Send either a username or email in identifier. Limited to 20 attempts per IP per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              identifier: thread-reader@example.test
+              password: StrongPassword123!
+      responses:
+        "200":
+          $ref: "#/components/responses/LoggedIn"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Restore the current session
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CurrentUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/me:
+    patch:
+      tags: [Profiles]
+      summary: Update the signed-in user's profile
+      description: Send bio, avatarUrl, or both. Use an empty string to clear a field.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+            example:
+              bio: I like building web apps.
+              avatarUrl: https://example.test/images/avatar.png
+      responses:
+        "200":
+          $ref: "#/components/responses/CurrentUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/{username}:
+    parameters:
+      - $ref: "#/components/parameters/Username"
+    get:
+      tags: [Profiles]
+      summary: Read a public profile
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/PublicUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/{username}/posts:
+    parameters:
+      - $ref: "#/components/parameters/Username"
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+    get:
+      tags: [Profiles]
+      summary: List a user's active posts, newest first
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/PostsPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/{username}/comments:
+    parameters:
+      - $ref: "#/components/parameters/Username"
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+    get:
+      tags: [Profiles]
+      summary: List a user's active comments on active posts, newest first
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CommentsPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /communities:
+    post:
+      tags: [Communities]
+      summary: Create a new community
+      description: Creates a community and automatically joins the creator as its first member and moderator.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommunityRequest"
+      responses:
+        "201":
+          description: Community created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  community:
+                    $ref: "#/components/schemas/CommunityDetails"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Community name already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: COMMUNITY_EXISTS
+                  message: A community with that name already exists.
+
+  /communities/{name}:
+    get:
+      tags: [Communities]
+      summary: Get community details and membership state
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CommunityName"
+      responses:
+        "200":
+          description: Community details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  community:
+                    $ref: "#/components/schemas/CommunityDetails"
+        "404":
+          $ref: "#/components/responses/CommunityNotFound"
+
+  /communities/{name}/join:
+    post:
+      tags: [Communities]
+      summary: Join a community
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CommunityName"
+      responses:
+        "200":
+          description: Joined community
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipMutationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CommunityNotFound"
+        "409":
+          description: Already a member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: ALREADY_MEMBER
+                  message: You are already a member of this community.
+
+    delete:
+      tags: [Communities]
+      summary: Leave a community
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CommunityName"
+      responses:
+        "200":
+          description: Left community
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipMutationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Community not found or not a member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value:
+                    error:
+                      code: COMMUNITY_NOT_FOUND
+                      message: Community not found.
+                notMember:
+                  value:
+                    error:
+                      code: NOT_A_MEMBER
+                      message: You are not a member of this community.
+
+  /posts/{id}/summary:
+    post:
+      tags: [AI Summary]
+      summary: Generate or return cached AI summary for a post
+      description: >
+        Requires authentication and is rate limited per user (default 10 requests per 15 minutes).
+        Caches the summary on `post.summary`, deduplicates concurrent requests, truncates long posts,
+        and treats post content strictly as untrusted data.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Post summary generated or served from cache
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostSummaryResponse"
+              examples:
+                fresh:
+                  value:
+                    summary:
+                      text: "- Summarizes key points concisely."
+                      generatedAt: "2026-12-16T02:00:00.000Z"
+                    cached: false
+                cached:
+                  value:
+                    summary:
+                      text: "- Summarizes key points concisely."
+                      generatedAt: "2026-12-16T02:00:00.000Z"
+                    cached: true
+        "400":
+          description: Invalid post ID or empty post body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalidId:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Post ID must be a valid ObjectId.
+                emptyPost:
+                  value:
+                    error:
+                      code: EMPTY_POST
+                      message: This post has no body text to summarize.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Post missing, deleted, or removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                missing:
+                  value:
+                    error:
+                      code: POST_NOT_FOUND
+                      message: Post not found.
+                deleted:
+                  value:
+                    error:
+                      code: POST_DELETED
+                      message: This post has been deleted.
+                removed:
+                  value:
+                    error:
+                      code: POST_REMOVED
+                      message: This post was removed by a moderator.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: Upstream AI provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: AI_PROVIDER_ERROR
+                  message: Unable to generate summary right now. Please try again later.
+        "503":
+          description: AI service is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: AI_UNAVAILABLE
+                  message: AI summary service is not configured.
+        "504":
+          description: AI provider timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: AI_TIMEOUT
+                  message: The AI summary service timed out. Please try again.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Signed HS256 JWT returned by /auth/register or /auth/login.
+  parameters:
+    Username:
+      name: username
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9_]{3,20}$"
+      example: thread_reader
+    CommunityName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-zA-Z0-9_]{3,21}$"
+      example: webdev
+    PostId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ObjectId"
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        maxLength: 80
+        pattern: "^[A-Za-z0-9_-]+$"
+  responses:
+    Registered:
+      description: Account created and signed in
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Session"
+    LoggedIn:
+      description: Signed in
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Session"
+    CurrentUser:
+      description: The signed-in user's account
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user:
+                $ref: "#/components/schemas/CurrentUser"
+    PublicUser:
+      description: Public fields for the requested user
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user:
+                $ref: "#/components/schemas/PublicUser"
+    PostsPage:
+      description: Active posts in descending order by createdAt and ObjectId
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ActivityPage"
+              - type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PostActivity"
+    CommentsPage:
+      description: Active comments in descending order by createdAt and ObjectId
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ActivityPage"
+              - type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommentActivity"
+    BadRequest:
+      description: Invalid request data
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Use 3-20 letters, numbers, or underscores.
+    Unauthorized:
+      description: Invalid credentials or missing/expired Bearer token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            missingToken:
+              value:
+                error:
+                  code: UNAUTHORIZED
+                  message: Authentication is required.
+            incorrectCredentials:
+              value:
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: Incorrect username, email, or password.
+    UserNotFound:
+      description: User not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: USER_NOT_FOUND
+              message: User not found.
+    CommunityNotFound:
+      description: Community not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: COMMUNITY_NOT_FOUND
+              message: Community not found.
+    DuplicateAccount:
+      description: Username or email already in use
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: ACCOUNT_EXISTS
+              message: That username is already taken.
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: RATE_LIMITED
+              message: Too many requests. Try again later.
+    ServerError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: SERVER_ERROR
+              message: Internal server error
+  schemas:
+    ObjectId:
+      type: string
+      pattern: "^[0-9a-fA-F]{24}$"
+      example: "675e5e5cd36db77a262dab41"
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+          format: password
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+        password:
+          type: string
+          format: password
+          minLength: 1
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        bio:
+          type: string
+          maxLength: 500
+        avatarUrl:
+          type: string
+          maxLength: 2048
+    PublicUser:
+      type: object
+      required: [_id, username, avatarUrl, bio, createdAt]
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        username:
+          type: string
+        avatarUrl:
+          type: string
+        bio:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CurrentUser:
+      allOf:
+        - $ref: "#/components/schemas/PublicUser"
+        - type: object
+          required: [email]
+          properties:
+            email:
+              type: string
+              format: email
+    Session:
+      type: object
+      required: [user, token]
+      properties:
+        user:
+          $ref: "#/components/schemas/CurrentUser"
+        token:
+          type: string
+    ActivityPage:
+      type: object
+      required: [available, items, nextCursor]
+      properties:
+        available:
+          type: boolean
+        items:
+          type: array
+          items:
+            type: object
+        nextCursor:
+          type: string
+          nullable: true
+    PostActivity:
+      type: object
+      required: [_id, communityId, title, createdAt]
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        communityId:
+          $ref: "#/components/schemas/ObjectId"
+        title:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CommentActivity:
+      type: object
+      required: [_id, postId, body, createdAt]
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        postId:
+          $ref: "#/components/schemas/ObjectId"
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CreateCommunityRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 21
+          pattern: "^[a-zA-Z0-9_]+$"
+          example: webdev
+        description:
+          type: string
+          maxLength: 500
+          example: Discussions about web development
+    CommunityDetails:
+      type: object
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        name:
+          type: string
+        description:
+          type: string
+        creatorId:
+          $ref: "#/components/schemas/ObjectId"
+        memberCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        isMember:
+          type: boolean
+        isModerator:
+          type: boolean
+    MembershipMutationResponse:
+      type: object
+      properties:
+        communityId:
+          $ref: "#/components/schemas/ObjectId"
+        name:
+          type: string
+        memberCount:
+          type: integer
+        isMember:
+          type: boolean
+    PostSummaryResponse:
+      type: object
+      required: [summary, cached]
+      properties:
+        summary:
+          type: object
+          required: [text, generatedAt]
+          properties:
+            text:
+              type: string
+            generatedAt:
+              type: string
+              format: date-time
+        cached:
+          type: boolean
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string

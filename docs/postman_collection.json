@@ -1,0 +1,201 @@
+{
+  "info": {
+    "name": "Threadline (Reddit Clone) API",
+    "_postman_id": "7a8b9c10-2d3e-4f5a-8b6c-1d2e3f4a5b6c",
+    "description": "Postman collection covering all implemented endpoints on the Threadline Express API (Health, Auth, Users, Communities, AI Post Summary).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "token", "value": "" },
+    { "key": "username", "value": "thread_reader" },
+    { "key": "communityName", "value": "webdev" },
+    { "key": "postId", "value": "675e5e5cd36db77a262dab41" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.token) { pm.collectionVariables.set('token', data.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"thread_reader\",\n  \"email\": \"thread-reader@example.test\",\n  \"password\": \"StrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "POST Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.token) { pm.collectionVariables.set('token', data.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"thread-reader@example.test\",\n  \"password\": \"StrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User (/auth/me)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "PATCH Update My Profile",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bio\": \"I like building web apps.\",\n  \"avatarUrl\": \"https://example.test/images/avatar.png\"\n}"
+            },
+            "url": "{{baseUrl}}/users/me"
+          }
+        },
+        {
+          "name": "GET Public Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{username}}"
+          }
+        },
+        {
+          "name": "GET User Posts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{username}}/posts?limit=20"
+          }
+        },
+        {
+          "name": "GET User Comments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{username}}/comments?limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Communities",
+      "item": [
+        {
+          "name": "POST Create Community",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"webdev\",\n  \"description\": \"Discussions about web development\"\n}"
+            },
+            "url": "{{baseUrl}}/communities"
+          }
+        },
+        {
+          "name": "GET Community Details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/communities/{{communityName}}"
+          }
+        },
+        {
+          "name": "POST Join Community",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "url": "{{baseUrl}}/communities/{{communityName}}/join"
+          }
+        },
+        {
+          "name": "DELETE Leave Community",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "url": "{{baseUrl}}/communities/{{communityName}}/join"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Summary",
+      "item": [
+        {
+          "name": "POST Summarize Post",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "url": "{{baseUrl}}/posts/{{postId}}/summary"
+          }
+        }
+      ]
+    }
+  ]
+}
