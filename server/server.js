@@ -2,30 +2,29 @@ require("dotenv").config();
 
 const app = require("./app");
 const connectDB = require("./config/db");
-
+const { validateEnv } = require("./config/env");
 const User = require("./models/User");
-
-const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   try {
-    if (process.env.MONGO_URI) {
-      if (!process.env.JWT_SECRET?.trim()) {
-        throw new Error("JWT_SECRET is required");
-      }
+    const env = validateEnv(process.env);
+
+    if (env.MONGO_URI) {
       await connectDB();
       await User.init();
-    }else if (process.env.NODE_ENV === "production") {
-      throw new Error("MONGO_URI is required");
     } else {
       console.warn("Running without MongoDB");
     }
 
-    app.listen(PORT, () => {
-      console.log(`Server running at http://localhost:${PORT}`);
+    if (!env.AI_API_KEY) {
+      console.warn("AI_API_KEY is not set; POST /api/posts/:id/summary will return 503");
+    }
+
+    app.listen(env.PORT, () => {
+      console.log(`Server running at http://localhost:${env.PORT}`);
     });
   } catch (error) {
-    console.error(error.message);
+    console.error("Startup failed:", error.message);
     process.exit(1);
   }
 }
