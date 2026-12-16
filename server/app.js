@@ -31,7 +31,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Feature routes will be registered here.
+const commentRoutes = require("./routes/commentRoutes");
+app.use("/api", commentRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
