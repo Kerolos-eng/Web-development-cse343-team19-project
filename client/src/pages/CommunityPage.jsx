@@ -170,6 +170,7 @@ export default function CommunityPage() {
           : old
       );
       queryClient.invalidateQueries({ queryKey: ["feed"] });
+      queryClient.invalidateQueries({ queryKey: ["communities-list"] });
     },
     onError: (err, _vars, context) => {
       if (context?.previous) {

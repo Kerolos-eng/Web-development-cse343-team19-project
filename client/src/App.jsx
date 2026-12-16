@@ -9,6 +9,7 @@ import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import CommunityPage from "./pages/CommunityPage";
 import CreateCommunityPage from "./pages/CreateCommunityPage";
+import ManageCommunitiesPage from "./pages/ManageCommunitiesPage";
 
 function HomePage() {
   const { user, isLoading } = useAuth();
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="user/:username" element={<ProfilePage />} />
+          <Route path="communities" element={<ManageCommunitiesPage />} />
           <Route path="r/:name" element={<CommunityPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="settings/profile" element={<EditProfilePage />} />

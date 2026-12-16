@@ -3,7 +3,7 @@ const communityController = require("../controllers/community.controller");
 const { requireAuth, optionalAuth } = require("../middleware/auth");
 
 const router = express.Router();
-
+router.get("/", optionalAuth, communityController.listCommunities);
 router.post("/", requireAuth, communityController.createCommunity);
 router.get("/:name", optionalAuth, communityController.getCommunityByName);
 router.post("/:name/join", requireAuth, communityController.joinCommunity);
