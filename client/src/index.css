@@ -190,3 +190,78 @@
     @apply bg-brand;
   }
 }
+
+/* Member 6: Eye-comfort soft light/dark themes & AI summary styles */
+:root {
+  --bg-page: #f5f6f7;
+  --bg-panel: #fbfbfc;
+  --bg-soft: #eef1f3;
+  --border-soft: #d7dfe3;
+  --text-ink: #1b262c;
+  --text-muted: #52646c;
+}
+
+:root[data-theme="dark"] {
+  --bg-page: #14181d;
+  --bg-panel: #1c2229;
+  --bg-soft: #242b33;
+  --border-soft: #313b46;
+  --text-ink: #e2e7ec;
+  --text-muted: #9aa8b4;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-ink);
+  transition: background-color 260ms ease, color 260ms ease;
+}
+
+:root[data-theme="dark"] .topbar,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .account-menu,
+:root[data-theme="dark"] .mobile-navigation {
+  background-color: var(--bg-panel);
+  border-color: var(--border-soft);
+  color: var(--text-ink);
+}
+
+:root[data-theme="dark"] .button-secondary,
+:root[data-theme="dark"] .field {
+  background-color: var(--bg-soft);
+  border-color: var(--border-soft);
+  color: var(--text-ink);
+}
+
+:root[data-theme="dark"] .text-muted {
+  color: var(--text-muted);
+}
+
+:root[data-theme="dark"] .bg-cream {
+  background-color: var(--bg-soft);
+}
+
+:root[data-theme="dark"] .border-sand {
+  border-color: var(--border-soft);
+}
+
+.panel-soft {
+  border-radius: 1rem;
+  border: 1px solid var(--border-soft);
+  background-color: var(--bg-soft);
+  color: var(--text-ink);
+}
+
+.summarize-glow-btn {
+  box-shadow: 0 0 14px -3px rgba(187, 58, 29, 0.28);
+}
+
+.summarize-glow-btn:hover:not(:disabled) {
+  box-shadow: 0 0 20px -2px rgba(187, 58, 29, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .summarize-glow-btn {
+    transition: none;
+  }
+}

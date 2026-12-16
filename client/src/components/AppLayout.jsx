@@ -7,6 +7,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { useMotionTheme } from "../hooks/useMotionTheme";
 import Avatar from "./Avatar";
 
 function MainNavigation({ user }) {
@@ -17,6 +18,12 @@ function MainNavigation({ user }) {
           ⌂
         </span>
         Home
+      </NavLink>
+      <NavLink to="/posts/demo" className="side-link">
+        <span aria-hidden="true" className="side-symbol">
+          ✦
+        </span>
+        Sample Post
       </NavLink>
       {user && (
         <NavLink to={`/user/${user.username}`} className="side-link">
@@ -30,6 +37,7 @@ function MainNavigation({ user }) {
 
 export default function AppLayout() {
   const { user, isLoading, logout } = useAuth();
+  const { animationsOff, toggleAnimations, theme, toggleTheme } = useMotionTheme();
   const accountMenu = useRef(null);
   const mobileNav = useRef(null);
   const { pathname } = useLocation();
@@ -105,6 +113,24 @@ export default function AppLayout() {
             <span className="text-lg sm:text-[1.45rem]">Threadline</span>
           </Link>
         </div>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={toggleAnimations}
+            aria-pressed={animationsOff}
+            title="Toggle UI animations"
+            className="rounded-full border border-sand px-2.5 py-1 text-xs font-medium text-muted hover:bg-cream"
+          >
+            {animationsOff ? "Animations: Off" : "Animations: On"}
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            className="rounded-full border border-sand px-2.5 py-1 text-xs font-medium text-muted hover:bg-cream"
+          >
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
         {user ? (
           <details
             ref={accountMenu}
@@ -161,6 +187,7 @@ export default function AppLayout() {
             </nav>
           )
         )}
+        </div>
       </header>
       <div className={authPage ? "auth-shell" : "threadline-shell"}>
         {!authPage && (
