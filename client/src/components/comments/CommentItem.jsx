@@ -37,7 +37,7 @@ export default function CommentItem({
 
   const authorName =
     typeof comment.authorId === "object" && comment.authorId !== null
-      ? comment.authorId.username
+      ? `u/${comment.authorId.username}`
       : "u/user";
 
   const isOwner = Boolean(currentUserId && authorId === currentUserId);

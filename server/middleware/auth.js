@@ -1,33 +1,25 @@
-const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
+const User = require("../models/User");
+const { getTokenSubject, unauthorized } = require("../services/auth.service");
 
-function requireAuth(req, res, next) {
-  const authHeader = req.headers.authorization;
+async function requireAuth(req, res, next) {
+  const match = /^Bearer +([^\s,]+)$/i.exec(req.get("authorization") ?? "");
+  if (!match) throw unauthorized();
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({
-      error: {
-        code: "UNAUTHORIZED",
-        message: "Authentication token required",
-      },
-    });
-  }
+  const id = getTokenSubject(match[1]);
+  if (!mongoose.isObjectIdOrHexString(id)) throw unauthorized();
 
-  const token = authHeader.split(" ")[1];
+  const user = await User.findById(id);
+  if (!user) throw unauthorized();
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = {
-      id: decoded.id || decoded.userId || decoded._id,
-    };
-    return next();
-  } catch {
-    return res.status(401).json({
-      error: {
-        code: "INVALID_TOKEN",
-        message: "Invalid or expired token",
-      },
-    });
-  }
+  req.user = user;
+  next();
 }
 
-module.exports = requireAuth;
+function optionalAuth(req, res, next) {
+  return req.get("authorization") === undefined
+    ? next()
+    : requireAuth(req, res, next);
+}
+
+module.exports = { requireAuth, optionalAuth };

@@ -2,7 +2,41 @@ const request = require("supertest");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 
+jest.mock("../middleware/auth", () => ({
+  optionalAuth: (req, res, next) => next(),
+  requireAuth: (req, res, next) => {
+    const header = req.headers.authorization;
+    if (!header || !header.startsWith("Bearer ")) {
+      return res.status(401).json({
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Authentication token required",
+        },
+      });
+    }
+    try {
+      const decoded = require("jsonwebtoken").verify(
+        header.split(" ")[1],
+        process.env.JWT_SECRET
+      );
+      req.user = { id: decoded.id };
+      return next();
+    } catch {
+      return res.status(401).json({
+        error: { code: "INVALID_TOKEN", message: "Invalid token" },
+      });
+    }
+  },
+}));
+
 jest.mock("../models/Comment");
+jest.mock("../models/Post", () => ({
+  findByIdAndUpdate: jest.fn().mockResolvedValue(true),
+  findById: jest.fn().mockReturnValue({
+    lean: jest.fn().mockResolvedValue(null),
+  }),
+}));
+
 const Comment = require("../models/Comment");
 const app = require("../app");
 
@@ -31,9 +65,11 @@ describe("Comments API", () => {
     const mockComments = [
       { _id: commentId, postId, authorId: userId, parentId: null, body: "Hi" },
     ];
+    const leanMock = jest.fn().mockResolvedValue(mockComments);
     Comment.find.mockReturnValue({
       sort: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockComments),
+        populate: jest.fn().mockReturnValue({ lean: leanMock }),
+        lean: leanMock,
       }),
     });
 
@@ -66,6 +102,7 @@ describe("Comments API", () => {
       parentId: null,
       body: "First comment",
       status: "active",
+      populate: jest.fn().mockResolvedValue(true),
     };
     Comment.create.mockResolvedValue(created);
 

@@ -1,0 +1,485 @@
+openapi: 3.0.3
+info:
+  title: Reddit Clone - Authentication and Profiles API
+  version: 1.0.0
+  description: Member 1 endpoints for accounts, sessions, public profiles, and public profile activity.
+servers:
+  - url: http://localhost:5000/api
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Create an account and start a session
+      description: Usernames and email addresses are trimmed and stored in lowercase. Limited to 10 attempts per IP per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              username: thread_reader
+              email: thread-reader@example.test
+              password: "<your-password>"
+      responses:
+        "201":
+          $ref: "#/components/responses/Registered"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/DuplicateAccount"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Sign in with a username or email
+      description: Send either a username or email in identifier. Wrong passwords and unknown accounts produce the same 401 response. Limited to 20 attempts per IP per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              identifier: thread-reader@example.test
+              password: "<your-password>"
+      responses:
+        "200":
+          $ref: "#/components/responses/LoggedIn"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Restore the current session
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CurrentUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/me:
+    patch:
+      tags: [Profiles]
+      summary: Update the profile for the signed-in account
+      description: Send one or both fields. Omitted fields keep their values. Use an empty string to clear a field.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+            example:
+              bio: I like building web apps.
+              avatarUrl: https://example.test/images/avatar.png
+      responses:
+        "200":
+          $ref: "#/components/responses/CurrentUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/{username}:
+    parameters:
+      - $ref: "#/components/parameters/Username"
+    get:
+      tags: [Profiles]
+      summary: Read a public profile
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/PublicUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/{username}/posts:
+    parameters:
+      - $ref: "#/components/parameters/Username"
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+    get:
+      tags: [Profiles]
+      summary: List a user's active posts, newest first
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/PostsPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /users/{username}/comments:
+    parameters:
+      - $ref: "#/components/parameters/Username"
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+    get:
+      tags: [Profiles]
+      summary: List a user's active comments on active posts, newest first
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CommentsPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An HS256 token from registration or login. The sub claim is the User ObjectId as a string. Expiry is configured by JWT_EXPIRES_IN.
+  parameters:
+    Username:
+      name: username
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9_]{3,20}$"
+      example: thread_reader
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: Supply nextCursor from the preceding response for the same username and activity type.
+      schema:
+        type: string
+        maxLength: 80
+        pattern: "^[A-Za-z0-9_-]+$"
+  responses:
+    Registered:
+      description: Account created and signed in
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Session"
+    LoggedIn:
+      description: Signed in
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Session"
+    CurrentUser:
+      description: The signed-in user's account
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user:
+                $ref: "#/components/schemas/CurrentUser"
+    PublicUser:
+      description: Public fields for the requested user
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user:
+                $ref: "#/components/schemas/PublicUser"
+    PostsPage:
+      description: Active posts in descending order by createdAt and ObjectId
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ActivityPage"
+              - type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PostActivity"
+    CommentsPage:
+      description: Active comments in descending order by createdAt and ObjectId
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ActivityPage"
+              - type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommentActivity"
+          example:
+            available: true
+            items: []
+            nextCursor: null
+    BadRequest:
+      description: Invalid request data
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Use 3–20 letters, numbers, or underscores.
+    Unauthorized:
+      description: Invalid credentials, or missing, malformed, invalid, or expired authentication on an authenticated request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            missingToken:
+              value:
+                error:
+                  code: UNAUTHORIZED
+                  message: Authentication is required.
+            incorrectCredentials:
+              value:
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: Incorrect username, email, or password.
+    UserNotFound:
+      description: The username does not identify an account
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: USER_NOT_FOUND
+              message: User not found.
+    DuplicateAccount:
+      description: The normalized username or email is already in use
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: ACCOUNT_EXISTS
+              message: That username is already taken.
+    RateLimited:
+      description: The API or credential rate limit was reached
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServerError:
+      description: Unexpected server failure, including unavailable database
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 20
+          description: After trimming, three to twenty ASCII letters, digits, or underscores.
+          example: thread_reader
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+          format: password
+          description: At least eight characters and at most 72 UTF-8 bytes.
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          example: thread_reader
+        password:
+          type: string
+          format: password
+          minLength: 1
+          description: Maximum 72 UTF-8 bytes.
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        bio:
+          type: string
+          maxLength: 500
+        avatarUrl:
+          type: string
+          maxLength: 2048
+          description: Absolute HTTP or HTTPS URL without credentials, or an empty string.
+    ObjectId:
+      type: string
+      pattern: "^[0-9a-f]{24}$"
+      example: "675e5e5cd36db77a262dab41"
+    PublicUser:
+      type: object
+      required: [_id, username, avatarUrl, bio, createdAt]
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        username:
+          type: string
+        avatarUrl:
+          type: string
+        bio:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      example:
+        _id: "675e5e5cd36db77a262dab41"
+        username: thread_reader
+        avatarUrl: ""
+        bio: I like building web apps.
+        createdAt: "2026-12-15T10:30:00Z"
+    CurrentUser:
+      allOf:
+        - $ref: "#/components/schemas/PublicUser"
+        - type: object
+          required: [email]
+          properties:
+            email:
+              type: string
+              format: email
+    Session:
+      type: object
+      required: [user, token]
+      properties:
+        user:
+          $ref: "#/components/schemas/CurrentUser"
+        token:
+          type: string
+          description: Signed JWT for the Authorization Bearer header.
+      example:
+        token: "<signed-jwt>"
+        user:
+          _id: "675e5e5cd36db77a262dab41"
+          username: thread_reader
+          email: thread-reader@example.test
+          avatarUrl: ""
+          bio: ""
+          createdAt: "2026-12-15T10:30:00Z"
+    ActivityPage:
+      type: object
+      required: [available, items, nextCursor]
+      properties:
+        available:
+          type: boolean
+          description: False when a required collection contains only documents without the agreed relationship fields.
+        items:
+          type: array
+          items:
+            type: object
+        nextCursor:
+          type: string
+          nullable: true
+          description: Opaque token for the next page, or null when there are no further results.
+    PostActivity:
+      type: object
+      required: [_id, communityId, title, createdAt]
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        communityId:
+          $ref: "#/components/schemas/ObjectId"
+        title:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CommentActivity:
+      type: object
+      required: [_id, postId, body, createdAt]
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        postId:
+          $ref: "#/components/schemas/ObjectId"
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
