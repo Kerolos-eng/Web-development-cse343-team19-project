@@ -9,6 +9,7 @@ import {
 import { useAuth } from "../hooks/useAuth";
 import { useMotionTheme } from "../hooks/useMotionTheme";
 import Avatar from "./Avatar";
+import ChatWidget from "./chat/ChatWidget";
 
 function MainNavigation({ user }) {
   return (
@@ -24,6 +25,12 @@ function MainNavigation({ user }) {
           ✦
         </span>
         Sample Post
+      </NavLink>
+      <NavLink to="/about-project" className="side-link">
+        <span aria-hidden="true" className="side-symbol">
+          ◈
+        </span>
+        About Project
       </NavLink>
       {user && (
         <NavLink to={`/user/${user.username}`} className="side-link">
@@ -203,6 +210,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <ChatWidget />
     </>
   );
 }

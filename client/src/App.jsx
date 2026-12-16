@@ -9,6 +9,7 @@ import RegisterPage from "./pages/RegisterPage";
 import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import PostPage from "./pages/PostPage";
+import AboutProjectPage from "./pages/AboutProjectPage";
 
 function HomePage() {
   const { user, isLoading } = useAuth();
@@ -68,6 +69,7 @@ export default function App() {
           <Route path="register" element={<RegisterPage />} />
           <Route path="user/:username" element={<ProfilePage />} />
           <Route path="posts/:id" element={<PostPage />} />
+          <Route path="about-project" element={<AboutProjectPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="settings/profile" element={<EditProfilePage />} />
           </Route>
