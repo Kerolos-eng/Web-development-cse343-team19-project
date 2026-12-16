@@ -7,6 +7,8 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
+import CommunityPage from "./pages/CommunityPage";
+import CreateCommunityPage from "./pages/CreateCommunityPage";
 
 function HomePage() {
   const { user, isLoading } = useAuth();
@@ -27,6 +29,11 @@ function HomePage() {
         {user && (
           <Link className="button-primary" to={`/user/${user.username}`}>
             View my profile
+          </Link>
+        )}
+        {user && (
+          <Link className="button-secondary" to="/communities/new">
+            Create community
           </Link>
         )}
         {!isLoading && !user && (
@@ -64,8 +71,10 @@ export default function App() {
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="user/:username" element={<ProfilePage />} />
+          <Route path="r/:name" element={<CommunityPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="settings/profile" element={<EditProfilePage />} />
+            <Route path="communities/new" element={<CreateCommunityPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>

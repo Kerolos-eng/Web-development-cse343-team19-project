@@ -18,6 +18,12 @@ function MainNavigation({ user }) {
         </span>
         Home
       </NavLink>
+      <NavLink to="/communities/new" className="side-link">
+        <span aria-hidden="true" className="side-symbol">
+          +
+        </span>
+        Create community
+      </NavLink>
       {user && (
         <NavLink to={`/user/${user.username}`} className="side-link">
           <Avatar username={user.username} avatarUrl={user.avatarUrl} compact />
