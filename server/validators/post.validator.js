@@ -14,6 +14,18 @@ const createPostSchema = z.object({
     .default(""),
 });
 
+const listPostsQuerySchema = z.object({
+  sort: z.enum(["new", "top"], "Sort must be new or top").default("new"),
+  cursor: z.string().min(1, "Cursor must not be empty").optional(),
+  limit: z.coerce
+    .number("Limit must be a number")
+    .int("Limit must be a whole number")
+    .min(1, "Limit must be at least 1")
+    .max(50, "Limit must be at most 50")
+    .default(20),
+});
+
 module.exports = {
   createPostSchema,
+  listPostsQuerySchema,
 };

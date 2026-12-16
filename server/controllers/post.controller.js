@@ -1,5 +1,17 @@
 const postService = require("../services/post.service");
-const { createPostSchema } = require("../validators/post.validator");
+const AppError = require("../errors/AppError");
+const {
+  createPostSchema,
+  listPostsQuerySchema,
+} = require("../validators/post.validator");
+
+function parseListQuery(query) {
+  const parsed = listPostsQuerySchema.safeParse(query);
+  if (!parsed.success) {
+    throw new AppError("VALIDATION_ERROR", parsed.error.issues[0].message, 400);
+  }
+  return parsed.data;
+}
 
 async function createPost(req, res, next) {
   try {
@@ -26,6 +38,56 @@ async function createPost(req, res, next) {
   }
 }
 
+async function getCommunityPosts(req, res, next) {
+  try {
+    const { sort, cursor, limit } = parseListQuery(req.query);
+
+    const result = await postService.getCommunityPosts({
+      communityName: req.params.name.trim(),
+      sort,
+      cursor,
+      limit,
+    });
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getFeed(req, res, next) {
+  try {
+    const { sort, cursor, limit } = parseListQuery(req.query);
+
+    const result = await postService.getFeed({
+      user: req.user,
+      sort,
+      cursor,
+      limit,
+    });
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getPost(req, res, next) {
+  try {
+    const post = await postService.getPostById({
+      id: req.params.id,
+      user: req.user,
+    });
+
+    return res.status(200).json({ post });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   createPost,
+  getCommunityPosts,
+  getFeed,
+  getPost,
 };
