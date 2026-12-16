@@ -1,18 +1,54 @@
+import { useMemo, useState } from "react";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { toast, Toaster } from "sonner";
 import CommentForm from "./CommentForm";
 import CommentItem from "./CommentItem";
 import { useComments, useCreateComment } from "../../hooks/useComments";
 
-export default function CommentSection({ postId, currentUserId }) {
+export default function CommentSection({
+  postId,
+  currentUserId,
+  canModerate = false,
+}) {
+  const [sortBy, setSortBy] = useState("top");
   const { data: comments = [], isLoading, isError, error } = useComments(postId);
   const createMutation = useCreateComment(postId);
+  const [listRef] = useAutoAnimate();
+
+  const sortedComments = useMemo(() => {
+    const copy = [...comments];
+    if (sortBy === "top") {
+      return copy.sort((a, b) => (b.voteScore ?? 0) - (a.voteScore ?? 0));
+    }
+    if (sortBy === "new") {
+      return copy.sort(
+        (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+      );
+    }
+    return copy.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  }, [comments, sortBy]);
 
   async function handleAddComment(body) {
     await createMutation.mutateAsync({ body, parentId: null });
+    toast.success("Comment posted");
   }
 
   return (
-    <section className="mt-6 rounded-lg border border-gray-200 bg-white p-4">
-      <h2 className="mb-3 text-base font-bold text-gray-900">Comments</h2>
+    <section className="panel mt-6 p-4">
+      <Toaster position="bottom-right" richColors />
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-ink">Comments</h2>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          aria-label="Sort comments"
+          className="rounded-md border border-sand bg-white px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
+        >
+          <option value="top">Sort: Top</option>
+          <option value="new">Sort: New</option>
+          <option value="old">Sort: Old</option>
+        </select>
+      </div>
 
       {currentUserId ? (
         <CommentForm
@@ -20,15 +56,15 @@ export default function CommentSection({ postId, currentUserId }) {
           isSubmitting={createMutation.isPending}
         />
       ) : (
-        <p className="rounded-md bg-gray-50 p-3 text-sm text-gray-600">
+        <p className="rounded-md bg-cream p-3 text-sm text-muted">
           Log in to leave a comment, reply, vote, or report.
         </p>
       )}
 
       {isLoading && (
         <div className="mt-4 space-y-3">
-          <div className="h-16 animate-pulse rounded bg-gray-100" />
-          <div className="h-16 animate-pulse rounded bg-gray-100" />
+          <div className="h-16 animate-pulse rounded bg-cream" />
+          <div className="h-16 animate-pulse rounded bg-cream" />
         </div>
       )}
 
@@ -38,19 +74,20 @@ export default function CommentSection({ postId, currentUserId }) {
         </p>
       )}
 
-      {!isLoading && !isError && comments.length === 0 && (
-        <p className="mt-4 text-sm text-gray-500">
+      {!isLoading && !isError && sortedComments.length === 0 && (
+        <p className="mt-4 text-sm text-muted">
           No comments yet. Be the first to comment!
         </p>
       )}
 
-      <div className="mt-2 divide-y divide-gray-100">
-        {comments.map((comment) => (
+      <div ref={listRef} className="mt-2 divide-y divide-sand">
+        {sortedComments.map((comment) => (
           <CommentItem
             key={comment._id}
             comment={comment}
             postId={postId}
             currentUserId={currentUserId}
+            canModerate={canModerate}
           />
         ))}
       </div>

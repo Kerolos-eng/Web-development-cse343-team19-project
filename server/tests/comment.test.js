@@ -31,13 +31,15 @@ jest.mock("../middleware/auth", () => ({
 
 jest.mock("../models/Comment");
 jest.mock("../models/Post", () => ({
-  findByIdAndUpdate: jest.fn().mockResolvedValue(true),
-  findById: jest.fn().mockReturnValue({
-    lean: jest.fn().mockResolvedValue(null),
-  }),
+  findOneAndUpdate: jest.fn(),
+  findById: jest.fn(),
+}));
+jest.mock("../models/Community", () => ({
+  findById: jest.fn(),
 }));
 
 const Comment = require("../models/Comment");
+const Post = require("../models/Post");
 const app = require("../app");
 
 process.env.JWT_SECRET = "test-jwt-secret";
@@ -52,6 +54,10 @@ const otherToken = jwt.sign({ id: otherUserId }, process.env.JWT_SECRET);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(mongoose, "startSession").mockResolvedValue({
+    withTransaction: async (fn) => fn(),
+    endSession: jest.fn().mockResolvedValue(undefined),
+  });
 });
 
 describe("Comments API", () => {
@@ -61,20 +67,22 @@ describe("Comments API", () => {
     expect(res.body.error.code).toBe("INVALID_ID");
   });
 
-  test("GET /api/posts/:postId/comments returns comments list", async () => {
+  test("GET /api/posts/:postId/comments excludes reports and returns comments", async () => {
     const mockComments = [
       { _id: commentId, postId, authorId: userId, parentId: null, body: "Hi" },
     ];
     const leanMock = jest.fn().mockResolvedValue(mockComments);
-    Comment.find.mockReturnValue({
+    const selectMock = jest.fn().mockReturnValue({
       sort: jest.fn().mockReturnValue({
         populate: jest.fn().mockReturnValue({ lean: leanMock }),
         lean: leanMock,
       }),
     });
+    Comment.find.mockReturnValue({ select: selectMock });
 
     const res = await request(app).get(`/api/posts/${postId}/comments`);
     expect(res.statusCode).toBe(200);
+    expect(selectMock).toHaveBeenCalledWith("-reports");
     expect(res.body.comments).toEqual(mockComments);
   });
 
@@ -83,6 +91,18 @@ describe("Comments API", () => {
       .post(`/api/posts/${postId}/comments`)
       .send({ body: "Hello" });
     expect(res.statusCode).toBe(401);
+  });
+
+  test("POST /api/posts/:postId/comments returns 404 when post is missing or inactive", async () => {
+    Post.findOneAndUpdate.mockResolvedValue(null);
+
+    const res = await request(app)
+      .post(`/api/posts/${postId}/comments`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ body: "Hello" });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body.error.code).toBe("NOT_FOUND");
   });
 
   test("POST /api/posts/:postId/comments validates non-empty body", async () => {
@@ -94,7 +114,8 @@ describe("Comments API", () => {
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 
-  test("POST /api/posts/:postId/comments creates a comment", async () => {
+  test("POST /api/posts/:postId/comments creates a comment and hides reports", async () => {
+    Post.findOneAndUpdate.mockResolvedValue({ _id: postId, status: "active" });
     const created = {
       _id: commentId,
       postId,
@@ -102,9 +123,21 @@ describe("Comments API", () => {
       parentId: null,
       body: "First comment",
       status: "active",
+      reports: [],
       populate: jest.fn().mockResolvedValue(true),
+      toObject() {
+        return {
+          _id: this._id,
+          postId: this.postId,
+          authorId: this.authorId,
+          parentId: this.parentId,
+          body: this.body,
+          status: this.status,
+          reports: this.reports,
+        };
+      },
     };
-    Comment.create.mockResolvedValue(created);
+    Comment.create.mockResolvedValue([created]);
 
     const res = await request(app)
       .post(`/api/posts/${postId}/comments`)
@@ -113,6 +146,7 @@ describe("Comments API", () => {
 
     expect(res.statusCode).toBe(201);
     expect(res.body.comment.body).toBe("First comment");
+    expect(res.body.comment.reports).toBeUndefined();
   });
 
   test("PATCH /api/comments/:id blocks editing another user's comment", async () => {
@@ -138,6 +172,15 @@ describe("Comments API", () => {
       body: "Old",
       isEdited: false,
       save: jest.fn().mockResolvedValue(true),
+      toObject() {
+        return {
+          _id: this._id,
+          authorId: this.authorId,
+          status: this.status,
+          body: this.body,
+          isEdited: this.isEdited,
+        };
+      },
     };
     Comment.findById.mockResolvedValue(mockDoc);
 
@@ -151,37 +194,43 @@ describe("Comments API", () => {
     expect(mockDoc.isEdited).toBe(true);
   });
 
-  test("DELETE /api/comments/:id soft-deletes when comment has replies", async () => {
-    const mockDoc = {
+  test("DELETE /api/comments/:id soft-deletes and decrements commentCount", async () => {
+    Comment.findById.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        _id: commentId,
+        postId,
+        authorId: userId,
+        status: "active",
+      }),
+    });
+    Comment.exists.mockReturnValue({
+      session: jest.fn().mockResolvedValue(true),
+    });
+    Comment.findOneAndUpdate.mockResolvedValue({
       _id: commentId,
-      postId,
-      authorId: userId,
-      status: "active",
-      body: "Parent",
-      save: jest.fn().mockResolvedValue(true),
-    };
-    Comment.findById.mockResolvedValue(mockDoc);
-    Comment.exists.mockResolvedValue(true);
+      status: "deleted",
+      body: "[deleted]",
+    });
+    Post.findOneAndUpdate.mockResolvedValue({ _id: postId, commentCount: 0 });
 
     const res = await request(app)
       .delete(`/api/comments/${commentId}`)
       .set("Authorization", `Bearer ${token}`);
 
     expect(res.statusCode).toBe(200);
-    expect(mockDoc.status).toBe("deleted");
-    expect(mockDoc.body).toBe("[deleted]");
+    expect(res.body.status).toBe("deleted");
+    expect(Post.findOneAndUpdate).toHaveBeenCalled();
   });
 
-  test("POST /api/comments/:id/vote updates voteScore", async () => {
-    const mockDoc = {
-      _id: commentId,
-      status: "active",
-      upvotes: [],
-      downvotes: [],
-      voteScore: 0,
-      save: jest.fn().mockResolvedValue(true),
-    };
-    Comment.findById.mockResolvedValue(mockDoc);
+  test("POST /api/comments/:id/vote atomically updates voteScore", async () => {
+    Comment.findOneAndUpdate.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        _id: commentId,
+        voteScore: 1,
+        upvotes: [userId],
+        downvotes: [],
+      }),
+    });
 
     const res = await request(app)
       .post(`/api/comments/${commentId}/vote`)
@@ -199,7 +248,9 @@ describe("Comments API", () => {
       reports: [],
       save: jest.fn().mockResolvedValue(true),
     };
-    Comment.findById.mockResolvedValue(mockDoc);
+    Comment.findById.mockReturnValue({
+      select: jest.fn().mockResolvedValue(mockDoc),
+    });
 
     const first = await request(app)
       .post(`/api/comments/${commentId}/report`)

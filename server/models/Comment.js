@@ -66,7 +66,11 @@ const commentSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    reports: [reportSchema],
+    reports: {
+      type: [reportSchema],
+      default: [],
+      select: false,
+    },
   },
   {
     timestamps: true,

@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 const Comment = require("../models/Comment");
+const Post = require("../models/Post");
+const Community = require("../models/Community");
+const canModerate = require("../utils/canModerate");
 
 function createHttpError(status, code, message) {
   const err = new Error(message);
@@ -8,29 +11,11 @@ function createHttpError(status, code, message) {
   return err;
 }
 
-async function adjustPostCommentCount(postId, delta) {
-  if (!mongoose.models.Post) {
-    return;
-  }
-  await mongoose.models.Post.findByIdAndUpdate(postId, {
-    $inc: { commentCount: delta },
-  });
-}
-
-async function isCommunityModerator(postId, userId) {
-  if (!mongoose.models.Post || !mongoose.models.Community) {
-    return false;
-  }
-  const post = await mongoose.models.Post.findById(postId).lean();
-  if (!post || !post.communityId) {
-    return false;
-  }
-  const community = await mongoose.models.Community.findById(
-    post.communityId
-  ).lean();
-  return Boolean(
-    community && community.creatorId?.toString() === userId
-  );
+function sanitizeComment(comment) {
+  const obj =
+    typeof comment.toObject === "function" ? comment.toObject() : { ...comment };
+  delete obj.reports;
+  return obj;
 }
 
 async function getCommentsByPost(postId) {
@@ -38,7 +23,7 @@ async function getCommentsByPost(postId) {
     throw createHttpError(400, "INVALID_ID", "Invalid post ID");
   }
 
-  let query = Comment.find({ postId }).sort({ createdAt: 1 });
+  let query = Comment.find({ postId }).select("-reports").sort({ createdAt: 1 });
 
   if (mongoose.models.User) {
     query = query.populate("authorId", "username avatarUrl");
@@ -52,40 +37,56 @@ async function createComment({ postId, authorId, body, parentId }) {
     throw createHttpError(400, "INVALID_ID", "Invalid post ID");
   }
 
-  if (parentId) {
-    if (!mongoose.isValidObjectId(parentId)) {
-      throw createHttpError(
-        400,
-        "INVALID_ID",
-        "Invalid parent comment ID"
-      );
-    }
-
-    const parent = await Comment.findById(parentId);
-    if (!parent || parent.postId.toString() !== postId) {
-      throw createHttpError(
-        404,
-        "NOT_FOUND",
-        "Parent comment not found"
-      );
-    }
+  if (parentId && !mongoose.isValidObjectId(parentId)) {
+    throw createHttpError(400, "INVALID_ID", "Invalid parent comment ID");
   }
 
-  const comment = await Comment.create({
-    postId,
-    authorId,
-    parentId: parentId || null,
-    body,
-    status: "active",
-  });
+  const session = await mongoose.startSession();
+  let createdComment;
 
-  await adjustPostCommentCount(postId, 1);
+  try {
+    await session.withTransaction(async () => {
+      const post = await Post.findOneAndUpdate(
+        { _id: postId, status: "active" },
+        { $inc: { commentCount: 1 } },
+        { returnDocument: "after", session }
+      );
+
+      if (!post) {
+        throw createHttpError(404, "NOT_FOUND", "Post not found");
+      }
+
+      if (parentId) {
+        const parent = await Comment.findById(parentId).session(session);
+        if (!parent || parent.postId.toString() !== postId) {
+          throw createHttpError(404, "NOT_FOUND", "Parent comment not found");
+        }
+      }
+
+      const [doc] = await Comment.create(
+        [
+          {
+            postId,
+            authorId,
+            parentId: parentId || null,
+            body,
+            status: "active",
+          },
+        ],
+        { session }
+      );
+
+      createdComment = doc;
+    });
+  } finally {
+    await session.endSession();
+  }
 
   if (mongoose.models.User) {
-    await comment.populate("authorId", "username avatarUrl");
+    await createdComment.populate("authorId", "username avatarUrl");
   }
 
-  return comment;
+  return sanitizeComment(createdComment);
 }
 
 async function updateComment({ commentId, userId, body }) {
@@ -110,7 +111,7 @@ async function updateComment({ commentId, userId, body }) {
   comment.isEdited = true;
   await comment.save();
 
-  return comment;
+  return sanitizeComment(comment);
 }
 
 async function deleteComment({ commentId, userId }) {
@@ -118,15 +119,21 @@ async function deleteComment({ commentId, userId }) {
     throw createHttpError(400, "INVALID_ID", "Invalid comment ID");
   }
 
-  const comment = await Comment.findById(commentId);
-  if (!comment || comment.status !== "active") {
+  const existing = await Comment.findById(commentId).lean();
+  if (!existing || existing.status !== "active") {
     throw createHttpError(404, "NOT_FOUND", "Comment not found");
   }
 
-  const isAuthor = comment.authorId.toString() === userId;
-  const isMod = isAuthor
-    ? false
-    : await isCommunityModerator(comment.postId, userId);
+  const isAuthor = existing.authorId.toString() === userId;
+  let isMod = false;
+
+  if (!isAuthor) {
+    const post = await Post.findById(existing.postId).lean();
+    if (post && post.communityId) {
+      const community = await Community.findById(post.communityId).lean();
+      isMod = canModerate(userId, community);
+    }
+  }
 
   if (!isAuthor && !isMod) {
     throw createHttpError(
@@ -136,24 +143,57 @@ async function deleteComment({ commentId, userId }) {
     );
   }
 
-  if (isMod) {
-    comment.status = "removed";
-    comment.body = "[removed]";
-    await comment.save();
-    return { status: "removed" };
+  const session = await mongoose.startSession();
+  let resultStatus = "deleted";
+
+  try {
+    await session.withTransaction(async () => {
+      if (isMod) {
+        const updated = await Comment.findOneAndUpdate(
+          { _id: commentId, status: "active" },
+          { $set: { status: "removed", body: "[removed]" } },
+          { returnDocument: "after", session }
+        );
+        if (!updated) {
+          throw createHttpError(404, "NOT_FOUND", "Comment not found");
+        }
+        resultStatus = "removed";
+      } else {
+        const hasReplies = await Comment.exists({ parentId: commentId }).session(
+          session
+        );
+        if (hasReplies) {
+          const updated = await Comment.findOneAndUpdate(
+            { _id: commentId, status: "active" },
+            { $set: { status: "deleted", body: "[deleted]" } },
+            { returnDocument: "after", session }
+          );
+          if (!updated) {
+            throw createHttpError(404, "NOT_FOUND", "Comment not found");
+          }
+        } else {
+          const deleted = await Comment.findOneAndDelete(
+            { _id: commentId, status: "active" },
+            { session }
+          );
+          if (!deleted) {
+            throw createHttpError(404, "NOT_FOUND", "Comment not found");
+          }
+        }
+        resultStatus = "deleted";
+      }
+
+      await Post.findOneAndUpdate(
+        { _id: existing.postId, commentCount: { $gt: 0 } },
+        { $inc: { commentCount: -1 } },
+        { session }
+      );
+    });
+  } finally {
+    await session.endSession();
   }
 
-  const hasReplies = await Comment.exists({ parentId: comment._id });
-  if (hasReplies) {
-    comment.status = "deleted";
-    comment.body = "[deleted]";
-    await comment.save();
-    return { status: "deleted" };
-  }
-
-  await comment.deleteOne();
-  await adjustPostCommentCount(comment.postId, -1);
-  return { status: "deleted" };
+  return { status: resultStatus };
 }
 
 async function voteComment({ commentId, userId, value }) {
@@ -161,31 +201,80 @@ async function voteComment({ commentId, userId, value }) {
     throw createHttpError(400, "INVALID_ID", "Invalid comment ID");
   }
 
-  const comment = await Comment.findById(commentId);
-  if (!comment || comment.status !== "active") {
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+
+  const upvoteExpr =
+    value === 1
+      ? {
+          $concatArrays: [
+            {
+              $filter: {
+                input: { $ifNull: ["$upvotes", []] },
+                as: "u",
+                cond: { $ne: ["$$u", userObjectId] },
+              },
+            },
+            [userObjectId],
+          ],
+        }
+      : {
+          $filter: {
+            input: { $ifNull: ["$upvotes", []] },
+            as: "u",
+            cond: { $ne: ["$$u", userObjectId] },
+          },
+        };
+
+  const downvoteExpr =
+    value === -1
+      ? {
+          $concatArrays: [
+            {
+              $filter: {
+                input: { $ifNull: ["$downvotes", []] },
+                as: "d",
+                cond: { $ne: ["$$d", userObjectId] },
+              },
+            },
+            [userObjectId],
+          ],
+        }
+      : {
+          $filter: {
+            input: { $ifNull: ["$downvotes", []] },
+            as: "d",
+            cond: { $ne: ["$$d", userObjectId] },
+          },
+        };
+
+  const updated = await Comment.findOneAndUpdate(
+    { _id: commentId, status: "active" },
+    [
+      {
+        $set: {
+          upvotes: upvoteExpr,
+          downvotes: downvoteExpr,
+        },
+      },
+      {
+        $set: {
+          voteScore: {
+            $subtract: [{ $size: "$upvotes" }, { $size: "$downvotes" }],
+          },
+        },
+      },
+    ],
+    { returnDocument: "after", projection: "voteScore upvotes downvotes" }
+  ).lean();
+
+  if (!updated) {
     throw createHttpError(404, "NOT_FOUND", "Comment not found");
   }
 
-  comment.upvotes = comment.upvotes.filter(
-    (u) => u.toString() !== userId
-  );
-  comment.downvotes = comment.downvotes.filter(
-    (u) => u.toString() !== userId
-  );
-
-  if (value === 1) {
-    comment.upvotes.push(userId);
-  } else if (value === -1) {
-    comment.downvotes.push(userId);
-  }
-
-  comment.voteScore = comment.upvotes.length - comment.downvotes.length;
-  await comment.save();
-
   return {
-    voteScore: comment.voteScore,
-    upvotesCount: comment.upvotes.length,
-    downvotesCount: comment.downvotes.length,
+    voteScore: updated.voteScore,
+    upvotesCount: updated.upvotes.length,
+    downvotesCount: updated.downvotes.length,
   };
 }
 
@@ -194,7 +283,7 @@ async function reportComment({ commentId, userId, reason }) {
     throw createHttpError(400, "INVALID_ID", "Invalid comment ID");
   }
 
-  const comment = await Comment.findById(commentId);
+  const comment = await Comment.findById(commentId).select("+reports");
   if (!comment || comment.status !== "active") {
     throw createHttpError(404, "NOT_FOUND", "Comment not found");
   }
