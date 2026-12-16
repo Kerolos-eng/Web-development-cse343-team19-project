@@ -1,6 +1,6 @@
 import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
-import { MotionThemeProvider } from "./context/MotionThemeContext";
+import { MotionThemeProvider } from "./context/MotionThemeContext.jsx";
 import { useAuth } from "./hooks/useAuth";
 import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
