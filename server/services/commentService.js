@@ -23,6 +23,15 @@ async function getCommentsByPost(postId) {
     throw createHttpError(400, "INVALID_ID", "Invalid post ID");
   }
 
+  const post = await Post.exists({
+    _id: postId,
+    status: "active",
+  });
+
+  if (!post) {
+    throw createHttpError(404, "NOT_FOUND", "Post not found");
+  }
+
   let query = Comment.find({ postId }).select("-reports").sort({ createdAt: 1 });
 
   if (mongoose.models.User) {
@@ -107,11 +116,26 @@ async function updateComment({ commentId, userId, body }) {
     );
   }
 
-  comment.body = body;
-  comment.isEdited = true;
-  await comment.save();
+ const updated = await Comment.findOneAndUpdate(
+  {
+    _id: commentId,
+    authorId: userId,
+    status: "active",
+  },
+  {
+    $set: {
+      body,
+      isEdited: true,
+    },
+  },
+  { returnDocument: "after", runValidators: true }
+);
 
-  return sanitizeComment(comment);
+if (!updated) {
+  throw createHttpError(404, "NOT_FOUND", "Comment not found");
+}
+
+return sanitizeComment(updated);
 }
 
 async function deleteComment({ commentId, userId }) {

@@ -1,3 +1,5 @@
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -75,10 +77,10 @@ function ActivityList({ items, username }) {
             <h2 className="break-words text-lg font-bold">{item.title}</h2>
           )}
           {item.body && (
-            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-              {item.body}
-            </p>
-          )}
+        <div className="space-y-1.5 break-words text-sm leading-relaxed [&_a]:text-brand [&_a]:underline [&_code]:rounded [&_code]:bg-cream [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_em]:italic [&_img]:mt-2 [&_img]:max-h-60 [&_img]:rounded-lg [&_img]:border [&_img]:border-sand [&_strong]:font-bold">
+          <Markdown remarkPlugins={[remarkGfm]}>{item.body}</Markdown>
+        </div>
+      )}
         </li>
       ))}
     </ul>
