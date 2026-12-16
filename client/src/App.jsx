@@ -9,6 +9,8 @@ import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import CommunityPage from "./pages/CommunityPage";
 import CreateCommunityPage from "./pages/CreateCommunityPage";
+import CreatePostPage from "./pages/CreatePostPage";
+import PostPage from "./pages/PostPage";
 
 function HomePage() {
   const { user, isLoading } = useAuth();
@@ -72,9 +74,11 @@ export default function App() {
           <Route path="register" element={<RegisterPage />} />
           <Route path="user/:username" element={<ProfilePage />} />
           <Route path="r/:name" element={<CommunityPage />} />
+          <Route path="posts/:id" element={<PostPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="settings/profile" element={<EditProfilePage />} />
             <Route path="communities/new" element={<CreateCommunityPage />} />
+            <Route path="submit" element={<CreatePostPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>
