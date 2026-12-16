@@ -9,7 +9,11 @@ import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import CommunityPage from "./pages/CommunityPage";
 import CreateCommunityPage from "./pages/CreateCommunityPage";
+<<<<<<< HEAD
 import ManageCommunitiesPage from "./pages/ManageCommunitiesPage";
+=======
+import SearchPage from "./pages/SearchPage";
+>>>>>>> origin/main
 
 function HomePage() {
   const { user, isLoading } = useAuth();
@@ -74,6 +78,7 @@ export default function App() {
           <Route path="user/:username" element={<ProfilePage />} />
           <Route path="communities" element={<ManageCommunitiesPage />} />
           <Route path="r/:name" element={<CommunityPage />} />
+          <Route path="search" element={<SearchPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="settings/profile" element={<EditProfilePage />} />
             <Route path="communities/new" element={<CreateCommunityPage />} />

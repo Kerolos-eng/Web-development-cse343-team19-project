@@ -10,6 +10,7 @@ import {
 import { listCommunities } from "../api/communities";
 import { useAuth } from "../hooks/useAuth";
 import Avatar from "./Avatar";
+import SearchBox from "./SearchBox";
 
 function MainNavigation({ user }) {
   const [communitiesOpen, setCommunitiesOpen] = useState(true);
@@ -176,15 +177,19 @@ export default function AppLayout() {
           )}
           <Link
             to="/"
+            aria-label="Threadline home"
             className="flex items-center gap-2 font-bold tracking-tight text-brand"
           >
             <span aria-hidden="true" className="thread-mark max-[359px]:hidden">
               <i />
               <i />
             </span>
-            <span className="text-lg sm:text-[1.45rem]">Threadline</span>
+            <span className="text-lg max-sm:hidden sm:text-[1.45rem]">
+              Threadline
+            </span>
           </Link>
         </div>
+        {!authPage && <SearchBox />}
         {user ? (
           <details
             ref={accountMenu}
@@ -230,7 +235,7 @@ export default function AppLayout() {
               className="flex shrink-0 items-center gap-1 sm:gap-2"
             >
               <Link
-                className="button-secondary border-0 bg-cream"
+                className="button-secondary border-0 bg-cream max-sm:hidden"
                 to="/register"
               >
                 Sign up
