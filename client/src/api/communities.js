@@ -2,6 +2,11 @@ import api from "./axios";
 
 const communityPath = (name) => `/communities/${encodeURIComponent(name)}`;
 
+export async function listCommunities(signal) {
+  const response = await api.get("/communities", { signal });
+  return response.data.communities;
+}
+
 export async function createCommunity({ name, description }) {
   const response = await api.post("/communities", { name, description });
   return response.data.community;

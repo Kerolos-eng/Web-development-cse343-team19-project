@@ -7,6 +7,26 @@ servers:
   - url: http://localhost:5000/api
 paths:
   /communities:
+    get:
+      tags:
+        - Communities
+      summary: List communities
+      description: Returns communities sorted by member count, including membership state when authenticated.
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of communities
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  communities:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommunityDetails"
     post:
       tags:
         - Communities

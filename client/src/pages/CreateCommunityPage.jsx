@@ -42,6 +42,7 @@ export default function CreateCommunityPage() {
     mutationFn: createCommunity,
     onSuccess: (community) => {
       queryClient.setQueryData(["community", community.name], community);
+      queryClient.invalidateQueries({ queryKey: ["communities-list"] });
       navigate(`/r/${encodeURIComponent(community.name)}`, {
         state: {
           notice: `r/${community.name} created! You are its moderator and first member.`,

@@ -184,8 +184,29 @@ async function leaveCommunity({ userId, name }) {
   }
 }
 
+async function listCommunities({ currentUserId }) {
+  const communities = await Community.find()
+    .sort({ memberCount: -1, createdAt: -1 })
+    .limit(100);
+
+  let joinedSet = new Set();
+  if (currentUserId) {
+    const memberships = await Membership.find({ userId: currentUserId }).select(
+      "communityId"
+    );
+    joinedSet = new Set(memberships.map((m) => m.communityId.toString()));
+  }
+
+  return communities.map((community) => ({
+    ...community.toObject(),
+    isMember: joinedSet.has(community._id.toString()),
+    isModerator: currentUserId ? canModerate(currentUserId, community) : false,
+  }));
+}
+
 module.exports = {
   createCommunity,
+  listCommunities,
   getCommunityByName,
   joinCommunity,
   leaveCommunity,
