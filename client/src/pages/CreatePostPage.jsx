@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { listCommunities } from "../api/communities";
 import { createPost } from "../api/posts";
+import { useAuth } from "../hooks/useAuth";
 
 const inputClass =
   "w-full rounded-xl border border-sand bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand";
@@ -10,12 +12,24 @@ export default function CreatePostPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [community, setCommunity] = useState(
     searchParams.get("community") ?? ""
   );
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
+
+  const communitiesQuery = useQuery({
+    queryKey: ["communities-list", user?._id || "guest"],
+    queryFn: ({ signal }) => listCommunities(signal),
+  });
+
+  const communities = communitiesQuery.data ?? [];
+  const joinedCommunities = communities.filter((item) => item.isMember);
+  const otherCommunities = communities.filter((item) => !item.isMember);
+  const hasSelectedInList =
+    !community || communities.some((item) => item.name === community);
 
   const mutation = useMutation({
     mutationFn: () => createPost(community.trim(), { title, body }),
@@ -66,20 +80,73 @@ export default function CreatePostPage() {
           >
             Community
           </label>
-          <div className="mt-1 flex items-center gap-2">
-            <span aria-hidden="true" className="text-sm font-bold text-muted">
-              r/
-            </span>
-            <input
-              id="post-community"
-              className={inputClass}
-              value={community}
-              onChange={(event) => setCommunity(event.target.value)}
-              placeholder="community name"
-              maxLength={21}
-              autoComplete="off"
-            />
-          </div>
+          <select
+            id="post-community"
+            className={`${inputClass} mt-1`}
+            value={community}
+            onChange={(event) => setCommunity(event.target.value)}
+            disabled={communitiesQuery.isPending && !community}
+          >
+            <option value="">
+              {communitiesQuery.isPending
+                ? "Loading communities…"
+                : "Choose a community"}
+            </option>
+            {!hasSelectedInList && (
+              <option value={community}>r/{community}</option>
+            )}
+            {joinedCommunities.length > 0 ? (
+              <>
+                <optgroup label="Your Communities">
+                  {joinedCommunities.map((item) => (
+                    <option key={item._id} value={item.name}>
+                      r/{item.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {otherCommunities.length > 0 && (
+                  <optgroup label="Other Communities">
+                    {otherCommunities.map((item) => (
+                      <option key={item._id} value={item.name}>
+                        r/{item.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </>
+            ) : (
+              communities.map((item) => (
+                <option key={item._id} value={item.name}>
+                  r/{item.name}
+                </option>
+              ))
+            )}
+          </select>
+
+          {communitiesQuery.isError && (
+            <p className="mt-1.5 flex items-center gap-2 text-xs text-red-700">
+              <span>Couldn&apos;t load communities.</span>
+              <button
+                type="button"
+                className="font-semibold underline"
+                onClick={() => communitiesQuery.refetch()}
+              >
+                Retry
+              </button>
+            </p>
+          )}
+
+          {!communitiesQuery.isPending &&
+            !communitiesQuery.isError &&
+            communities.length === 0 && (
+              <p className="mt-1.5 text-xs text-muted">
+                No communities yet.{" "}
+                <Link className="text-link" to="/communities/new">
+                  Create one first
+                </Link>
+                .
+              </p>
+            )}
         </div>
 
         <div>

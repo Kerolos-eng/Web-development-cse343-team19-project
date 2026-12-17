@@ -49,24 +49,29 @@ export default function FeedPage() {
 
   return (
     <section className="space-y-4" aria-label="Home feed">
-      <nav aria-label="Sort posts" className="profile-tabs">
-        <button
-          type="button"
-          aria-current={sort === "new" ? "page" : undefined}
-          onClick={() => handleSortChange("new")}
-          className="profile-tab"
-        >
-          New
-        </button>
-        <button
-          type="button"
-          aria-current={sort === "top" ? "page" : undefined}
-          onClick={() => handleSortChange("top")}
-          className="profile-tab"
-        >
-          Top
-        </button>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Sort posts" className="profile-tabs">
+          <button
+            type="button"
+            aria-current={sort === "new" ? "page" : undefined}
+            onClick={() => handleSortChange("new")}
+            className="profile-tab"
+          >
+            New
+          </button>
+          <button
+            type="button"
+            aria-current={sort === "top" ? "page" : undefined}
+            onClick={() => handleSortChange("top")}
+            className="profile-tab"
+          >
+            Top
+          </button>
+        </nav>
+        <Link to="/submit" className="button-primary gap-1.5">
+          <span aria-hidden="true">+</span> Create Post
+        </Link>
+      </div>
 
       {feedQuery.isPending && (
         <div className="space-y-3">

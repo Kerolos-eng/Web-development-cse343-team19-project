@@ -2,6 +2,8 @@ jest.mock("../models/Post", () => ({
   create: jest.fn(),
   find: jest.fn(),
   findOne: jest.fn(),
+  findOneAndUpdate: jest.fn(),
+  exists: jest.fn(),
 }));
 jest.mock("../models/Community", () => ({
   findOne: jest.fn(),
@@ -23,14 +25,11 @@ const postId = "507f1f77bcf86cd799439044";
 const communityId = "507f1f77bcf86cd799439055";
 
 function activePost() {
-  return {
-    _id: postId,
-    authorId,
-    communityId,
-    body: "old body",
-    status: "active",
-    save: jest.fn().mockResolvedValue(),
-  };
+  return { _id: postId, authorId, communityId, status: "active" };
+}
+
+function leanChain(result) {
+  return { lean: jest.fn().mockResolvedValue(result) };
 }
 
 function populatedPost(overrides = {}) {
@@ -175,13 +174,11 @@ describe("getPostById", () => {
 });
 
 describe("updatePost", () => {
-  test("lets the author edit the body and sets editedAt", async () => {
-    const post = activePost();
-    Post.findOne
-      .mockResolvedValueOnce(post)
-      .mockReturnValueOnce(
-        findOneChain(populatedPost({ body: "new body", editedAt: new Date() }))
-      );
+  test("lets the author edit the body atomically and sets editedAt", async () => {
+    Post.findOneAndUpdate.mockResolvedValue({ _id: postId });
+    Post.findOne.mockReturnValue(
+      findOneChain(populatedPost({ body: "new body", editedAt: new Date() }))
+    );
 
     const result = await postService.updatePost({
       id: postId,
@@ -189,15 +186,17 @@ describe("updatePost", () => {
       body: "new body",
     });
 
-    expect(post.body).toBe("new body");
-    expect(post.editedAt).toBeInstanceOf(Date);
-    expect(post.save).toHaveBeenCalledTimes(1);
+    expect(Post.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: postId, authorId, status: "active" },
+      { $set: { body: "new body", editedAt: expect.any(Date) } },
+      { new: true, runValidators: true }
+    );
     expect(result.body).toBe("new body");
   });
 
   test("rejects users who are not the author", async () => {
-    const post = activePost();
-    Post.findOne.mockResolvedValue(post);
+    Post.findOneAndUpdate.mockResolvedValue(null);
+    Post.exists.mockResolvedValue({ _id: postId });
 
     await expect(
       postService.updatePost({
@@ -206,11 +205,11 @@ describe("updatePost", () => {
         body: "new body",
       })
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
-    expect(post.save).not.toHaveBeenCalled();
   });
 
-  test("returns 404 when the post does not exist", async () => {
-    Post.findOne.mockResolvedValue(null);
+  test("returns 404 when the post is missing or no longer active", async () => {
+    Post.findOneAndUpdate.mockResolvedValue(null);
+    Post.exists.mockResolvedValue(null);
 
     await expect(
       postService.updatePost({
@@ -220,52 +219,78 @@ describe("updatePost", () => {
       })
     ).rejects.toMatchObject({ code: "POST_NOT_FOUND", status: 404 });
   });
+
+  test("returns 404 for an invalid id", async () => {
+    await expect(
+      postService.updatePost({
+        id: "bogus",
+        user: { _id: authorId },
+        body: "new body",
+      })
+    ).rejects.toMatchObject({ code: "POST_NOT_FOUND", status: 404 });
+    expect(Post.findOneAndUpdate).not.toHaveBeenCalled();
+  });
 });
 
 describe("deletePost", () => {
-  test("author delete marks the post as deleted", async () => {
-    const post = activePost();
-    Post.findOne.mockResolvedValue(post);
+  beforeEach(() => {
     Community.findById.mockResolvedValue({ creatorId: moderatorId });
+  });
+
+  test("author delete marks the post as deleted with a conditional update", async () => {
+    Post.findOne.mockReturnValue(leanChain(activePost()));
+    Post.findOneAndUpdate.mockResolvedValue({ _id: postId, status: "deleted" });
 
     const result = await postService.deletePost({
       id: postId,
       user: { _id: authorId },
     });
 
-    expect(post.status).toBe("deleted");
-    expect(post.save).toHaveBeenCalledTimes(1);
+    expect(Post.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: postId, status: "active" },
+      { $set: { status: "deleted" } },
+      { new: true }
+    );
     expect(result).toEqual({ postId, status: "deleted" });
   });
 
   test("moderator delete marks the post as removed", async () => {
-    const post = activePost();
-    Post.findOne.mockResolvedValue(post);
-    Community.findById.mockResolvedValue({ creatorId: moderatorId });
+    Post.findOne.mockReturnValue(leanChain(activePost()));
+    Post.findOneAndUpdate.mockResolvedValue({ _id: postId, status: "removed" });
 
     const result = await postService.deletePost({
       id: postId,
       user: { _id: moderatorId },
     });
 
-    expect(post.status).toBe("removed");
+    expect(Post.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: postId, status: "active" },
+      { $set: { status: "removed" } },
+      { new: true }
+    );
     expect(result).toEqual({ postId, status: "removed" });
   });
 
   test("other users cannot delete the post", async () => {
-    const post = activePost();
-    Post.findOne.mockResolvedValue(post);
-    Community.findById.mockResolvedValue({ creatorId: moderatorId });
+    Post.findOne.mockReturnValue(leanChain(activePost()));
 
     await expect(
       postService.deletePost({ id: postId, user: { _id: strangerId } })
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
-    expect(post.status).toBe("active");
-    expect(post.save).not.toHaveBeenCalled();
+    expect(Post.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test("returns 404 for a post that is already gone", async () => {
-    Post.findOne.mockResolvedValue(null);
+    Post.findOne.mockReturnValue(leanChain(null));
+
+    await expect(
+      postService.deletePost({ id: postId, user: { _id: authorId } })
+    ).rejects.toMatchObject({ code: "POST_NOT_FOUND", status: 404 });
+  });
+
+  test("returns 404 when another request changed the post first", async () => {
+    Post.findOne.mockReturnValue(leanChain(activePost()));
+    Post.findOneAndUpdate.mockResolvedValue(null);
 
     await expect(
       postService.deletePost({ id: postId, user: { _id: authorId } })

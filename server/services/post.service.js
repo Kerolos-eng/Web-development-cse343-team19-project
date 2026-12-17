@@ -159,38 +159,43 @@ async function getPostById({ id, user }) {
     isModerator: canModerate(user, post.communityId),
   };
 }
+
 function postNotFound() {
   return new AppError("POST_NOT_FOUND", "Post not found", 404);
 }
 
-async function findActivePost(id) {
+async function updatePost({ id, user, body }) {
   if (!mongoose.isObjectIdOrHexString(id)) {
     throw postNotFound();
   }
 
-  const post = await Post.findOne({ _id: id, status: "active" });
-  if (!post) {
+  const updated = await Post.findOneAndUpdate(
+    { _id: id, authorId: user._id, status: "active" },
+    { $set: { body, editedAt: new Date() } },
+    { new: true, runValidators: true }
+  );
+
+  if (!updated) {
+    const exists = await Post.exists({ _id: id, status: "active" });
+    if (exists) {
+      throw new AppError("FORBIDDEN", "Not authorized to edit this post", 403);
+    }
     throw postNotFound();
   }
-  return post;
-}
-
-async function updatePost({ id, user, body }) {
-  const post = await findActivePost(id);
-
-  if (String(post.authorId) !== String(user._id)) {
-    throw new AppError("FORBIDDEN", "Not authorized to edit this post", 403);
-  }
-
-  post.body = body;
-  post.editedAt = new Date();
-  await post.save();
 
   return getPostById({ id, user });
 }
 
 async function deletePost({ id, user }) {
-  const post = await findActivePost(id);
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw postNotFound();
+  }
+
+  const post = await Post.findOne({ _id: id, status: "active" }).lean();
+  if (!post) {
+    throw postNotFound();
+  }
+
   const community = await Community.findById(post.communityId);
   const isAuthor = String(post.authorId) === String(user._id);
 
@@ -198,11 +203,18 @@ async function deletePost({ id, user }) {
     throw new AppError("FORBIDDEN", "Not authorized to delete this post", 403);
   }
 
-  post.status = isAuthor ? "deleted" : "removed";
-  await post.save();
+  const updated = await Post.findOneAndUpdate(
+    { _id: id, status: "active" },
+    { $set: { status: isAuthor ? "deleted" : "removed" } },
+    { new: true }
+  );
+  if (!updated) {
+    throw postNotFound();
+  }
 
-  return { postId: post._id, status: post.status };
+  return { postId: updated._id, status: updated.status };
 }
+
 module.exports = {
   createPost,
   getCommunityPosts,
