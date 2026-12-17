@@ -100,6 +100,59 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+    patch:
+      tags:
+        - Communities
+      summary: Update community description, icon, or banner (Moderator only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCommunityRequest"
+      responses:
+        "200":
+          description: Community updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  community:
+                    $ref: "#/components/schemas/CommunityDetails"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Only the community moderator can update this community
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Community not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /communities/{name}/join:
     post:
       tags:
@@ -193,6 +246,26 @@ components:
           type: string
           maxLength: 500
           example: Discussions about web development
+        iconUrl:
+          type: string
+          maxLength: 500
+          example: https://example.com/icon.png
+        bannerUrl:
+          type: string
+          maxLength: 500
+          example: https://example.com/banner.png
+    UpdateCommunityRequest:
+      type: object
+      properties:
+        description:
+          type: string
+          maxLength: 500
+        iconUrl:
+          type: string
+          maxLength: 500
+        bannerUrl:
+          type: string
+          maxLength: 500
     CommunityDetails:
       type: object
       properties:
@@ -201,6 +274,10 @@ components:
         name:
           type: string
         description:
+          type: string
+        iconUrl:
+          type: string
+        bannerUrl:
           type: string
         creatorId:
           type: string

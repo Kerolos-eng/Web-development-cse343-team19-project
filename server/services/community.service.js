@@ -10,7 +10,13 @@ function createHttpError(status, code, message) {
   return err;
 }
 
-async function createCommunity({ userId, name, description }) {
+async function createCommunity({
+  userId,
+  name,
+  description,
+  iconUrl = "",
+  bannerUrl = "",
+}) {
   const session = await mongoose.startSession();
 
   try {
@@ -22,6 +28,8 @@ async function createCommunity({ userId, name, description }) {
           {
             name,
             description,
+            iconUrl,
+            bannerUrl,
             creatorId: userId,
             memberCount: 1,
           },
@@ -204,10 +212,55 @@ async function listCommunities({ currentUserId }) {
   }));
 }
 
+async function updateCommunity({ userId, name, updates }) {
+  const community = await Community.findOne({ name });
+
+  if (!community) {
+    throw createHttpError(404, "COMMUNITY_NOT_FOUND", "Community not found");
+  }
+
+  if (!canModerate(userId, community)) {
+    throw createHttpError(
+      403,
+      "FORBIDDEN",
+      "Only the community moderator can update this community"
+    );
+  }
+
+  const allowedUpdates = {};
+  if (updates.description !== undefined) {
+    allowedUpdates.description = updates.description;
+  }
+  if (updates.iconUrl !== undefined) {
+    allowedUpdates.iconUrl = updates.iconUrl;
+  }
+  if (updates.bannerUrl !== undefined) {
+    allowedUpdates.bannerUrl = updates.bannerUrl;
+  }
+
+  const updated = await Community.findByIdAndUpdate(
+    community._id,
+    { $set: allowedUpdates },
+    { new: true, runValidators: true }
+  );
+
+  const membership = await Membership.exists({
+    userId,
+    communityId: community._id,
+  });
+
+  return {
+    ...updated.toObject(),
+    isMember: Boolean(membership),
+    isModerator: true,
+  };
+}
+
 module.exports = {
   createCommunity,
   listCommunities,
   getCommunityByName,
+  updateCommunity,
   joinCommunity,
   leaveCommunity,
 };

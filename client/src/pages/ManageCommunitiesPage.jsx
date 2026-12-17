@@ -7,6 +7,7 @@ import {
   listCommunities,
 } from "../api/communities";
 import { useAuth } from "../hooks/useAuth";
+import CommunityIcon from "../components/CommunityIcon";
 
 export default function ManageCommunitiesPage() {
   const { user, isAuthenticated } = useAuth();
@@ -174,9 +175,13 @@ export default function ManageCommunitiesPage() {
                   <div className="flex min-w-0 items-start gap-3">
                     <Link
                       to={`/r/${encodeURIComponent(community.name)}`}
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-sm font-bold text-white"
+                      className="shrink-0"
                     >
-                      r/
+                      <CommunityIcon
+                        name={community.name}
+                        iconUrl={community.iconUrl}
+                        size="md"
+                      />
                     </Link>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">

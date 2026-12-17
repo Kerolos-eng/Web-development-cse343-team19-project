@@ -10,6 +10,7 @@ import {
 import { listCommunities } from "../api/communities";
 import { useAuth } from "../hooks/useAuth";
 import Avatar from "./Avatar";
+import CommunityIcon from "./CommunityIcon";
 import SearchBox from "./SearchBox";
 
 function MainNavigation({ user }) {
@@ -93,12 +94,11 @@ function MainNavigation({ user }) {
                   to={`/r/${encodeURIComponent(community.name)}`}
                   className="side-link"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand text-[11px] font-bold text-white"
-                  >
-                    r/
-                  </span>
+                  <CommunityIcon
+                    name={community.name}
+                    iconUrl={community.iconUrl}
+                    size="sm"
+                  />
                   <span className="truncate">r/{community.name}</span>
                 </NavLink>
               ))}
