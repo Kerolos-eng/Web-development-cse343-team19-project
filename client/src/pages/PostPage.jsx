@@ -43,6 +43,7 @@ export default function PostPage() {
   const updateMutation = useMutation({
     mutationFn: (body) => updatePost(id, { body }),
     onSuccess: (updated) => {
+      summarizeMutation.reset();
       queryClient.setQueryData(["post", id], updated);
       queryClient.invalidateQueries({
         queryKey: ["community-posts", updated.community.name],
@@ -60,6 +61,7 @@ export default function PostPage() {
   const deleteMutation = useMutation({
     mutationFn: () => deletePost(id),
     onSuccess: (_data, { name, byAuthor }) => {
+      summarizeMutation.reset();
       queryClient.invalidateQueries({ queryKey: ["community-posts", name] });
       queryClient.invalidateQueries({ queryKey: ["feed"] });
       navigate(`/r/${encodeURIComponent(name)}`, {

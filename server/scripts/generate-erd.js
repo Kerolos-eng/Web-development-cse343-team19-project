@@ -1,21 +1,21 @@
 const fs = require("fs");
 const path = require("path");
 
-// Load real Mongoose models so the ERD stays in sync with schemas & indexes
-const User = require("../models/User");
-const Community = require("../models/Community");
-const Membership = require("../models/Membership");
-const RegisteredPost = require("../models/Post");
-const mongoose = require("mongoose");
-const Post = mongoose.models.Post || RegisteredPost;
-
-const REAL_MODELS = [
-  { name: "USERS", model: User, note: "Implemented (Member 1)" },
-  { name: "COMMUNITIES", model: Community, note: "Implemented (Member 2)" },
-  { name: "MEMBERSHIPS", model: Membership, note: "Implemented (Member 2)" },
-  ...(Post
-    ? [{ name: "POSTS", model: Post, note: "Implemented (Member 4 posts/feed + Member 6 summary)" }]
-    : []),
+const models = [
+  { name: "USERS", model: require("../models/User"), owner: "Member 1" },
+  {
+    name: "COMMUNITIES",
+    model: require("../models/Community"),
+    owner: "Member 2",
+  },
+  {
+    name: "MEMBERSHIPS",
+    model: require("../models/Membership"),
+    owner: "Member 2",
+  },
+  { name: "POSTS", model: require("../models/Post"), owner: "Member 4" },
+  { name: "COMMENTS", model: require("../models/Comment"), owner: "Member 3" },
+  { name: "VOTES", model: require("../models/Vote"), owner: "Member 5" },
 ];
 
 function mapType(schemaType) {
@@ -29,19 +29,16 @@ function mapType(schemaType) {
   return schemaType.instance || "Mixed";
 }
 
-function formatEntityFromModel(entityName, model) {
-  const schema = model.schema;
-  const lines = [`    ${entityName} {`];
+function formatEntity({ name, model }) {
+  const lines = [`    ${name} {`];
   const uniquePaths = new Set();
 
-  for (const [fields, opts] of schema.indexes()) {
+  for (const [fields, options] of model.schema.indexes()) {
     const keys = Object.keys(fields);
-    if (opts?.unique && keys.length === 1) {
-      uniquePaths.add(keys[0]);
-    }
+    if (options?.unique && keys.length === 1) uniquePaths.add(keys[0]);
   }
 
-  for (const [fieldName, schemaType] of Object.entries(schema.paths)) {
+  for (const [fieldName, schemaType] of Object.entries(model.schema.paths)) {
     if (fieldName === "__v") continue;
     const typeName = mapType(schemaType);
     const keyTag =
@@ -52,104 +49,64 @@ function formatEntityFromModel(entityName, model) {
           : schemaType.options?.unique || uniquePaths.has(fieldName)
             ? " UK"
             : "";
-    const comment = schemaType.options?.ref
+    const reference = schemaType.options?.ref
       ? ` "ref: ${schemaType.options.ref}"`
       : "";
-    lines.push(`        ${typeName} ${fieldName.replace(/\./g, "_")}${keyTag}${comment}`);
+    lines.push(
+      `        ${typeName} ${fieldName.replace(/\./g, "_")}${keyTag}${reference}`
+    );
   }
 
   lines.push("    }");
   return lines.join("\n");
 }
 
-function formatIndexesTable() {
-  const rows = [];
-  for (const { name, model, note } of REAL_MODELS) {
-    const idxList = [];
-    for (const [p, st] of Object.entries(model.schema.paths)) {
-      if (st.options?.unique) idxList.push(`unique(${p})`);
-    }
-    for (const [fields, opts] of model.schema.indexes()) {
-      const desc = Object.entries(fields)
-        .map(([k, v]) => `${k}:${v}`)
-        .join(", ");
-      idxList.push(opts?.unique ? `unique(${desc})` : `(${desc})`);
-    }
-    rows.push(`| \`${name.toLowerCase()}\` | ${note} | ${idxList.join("; ") || "_id"} |`);
+function indexDescription(model) {
+  const indexes = [];
+  for (const [fields, options] of model.schema.indexes()) {
+    const description = Object.entries(fields)
+      .map(([field, direction]) => `${field}:${direction}`)
+      .join(", ");
+    indexes.push(options?.unique ? `unique(${description})` : `(${description})`);
   }
-  rows.push(
-    "| `comments` | Planned (Member 3, unmerged) | `(postId, createdAt)`; `(parentId)` |"
-  );
-  rows.push(
-    "| `votes` | Planned (Member 5, unmerged) | `unique(userId, postId)`; `(postId)` |"
-  );
-  rows.push(
-    "| `conversations` | Out of scope for this PR | `unique(participantKey)`; `(participants, lastMessageAt:-1)` |"
-  );
-  rows.push(
-    "| `messages` | Out of scope for this PR | `(conversationId, createdAt:-1, _id:-1)`; `(conversationId, readBy)` |"
-  );
-  return rows.join("\n");
+  return indexes.join("; ") || "_id";
 }
 
-function buildMermaidErd() {
-  const realEntities = REAL_MODELS.map(({ name, model }) =>
-    formatEntityFromModel(name, model)
-  ).join("\n\n");
-
-  return `erDiagram
-${realEntities}
-
-    COMMENTS_PLANNED {
-        ObjectId _id PK
-        ObjectId postId FK "ref: Post"
-        ObjectId authorId FK "ref: User"
-        ObjectId parentId FK "nullable, self-ref"
-        String body
-        String status "active | removed | deleted"
-        Date createdAt
-        Date updatedAt
-    }
-
-    VOTES_PLANNED {
-        ObjectId _id PK
-        ObjectId userId FK "ref: User"
-        ObjectId postId FK "ref: Post"
-        Number value "+1 | -1"
-        Date createdAt
-    }
-
+const mermaid = `erDiagram
+${models.map(formatEntity).join("\n\n")}
 
     USERS ||--o{ COMMUNITIES : "creates (creatorId)"
     USERS ||--o{ MEMBERSHIPS : "joins"
     COMMUNITIES ||--o{ MEMBERSHIPS : "has members"
     USERS ||--o{ POSTS : "authors"
     COMMUNITIES ||--o{ POSTS : "contains"
-    POSTS ||--o{ COMMENTS_PLANNED : "has comments"
-    USERS ||--o{ COMMENTS_PLANNED : "writes"
-    COMMENTS_PLANNED ||--o{ COMMENTS_PLANNED : "replies to (parentId)"
-    USERS ||--o{ VOTES_PLANNED : "casts"
-    POSTS ||--o{ VOTES_PLANNED : "receives"
+    POSTS ||--o{ COMMENTS : "has comments"
+    USERS ||--o{ COMMENTS : "writes"
+    COMMENTS ||--o{ COMMENTS : "replies to (parentId)"
+    USERS ||--o{ VOTES : "casts"
+    POSTS ||--o{ VOTES : "receives"
 `;
-}
 
-const mmd = buildMermaidErd();
 const docsDir = path.resolve(__dirname, "../../docs");
-fs.writeFileSync(path.join(docsDir, "erd.mmd"), mmd);
+fs.writeFileSync(path.join(docsDir, "erd.mmd"), mermaid);
 
-const md = `# Database Schema (ERD)
+const rows = models.map(
+  ({ name, model, owner }) =>
+    `| \`${name.toLowerCase()}\` | Implemented (${owner}) | ${indexDescription(model)} |`
+);
+const markdown = `# Database Schema (ERD)
 
-Generated from the Mongoose models in \`server/models/\` (\`User\`, \`Community\`, \`Membership\`, \`Post\`), plus planned collections from the Technical Plan (\`comments\`, \`votes\`) and planned collections (\`conversations\`, \`messages\`).
+Generated from all six active Mongoose models in \`server/models/\`: User, Community, Membership, Post, Comment, and Vote. Comments and votes are implemented collections, not planned placeholders.
 
 \`\`\`mermaid
-${mmd}\`\`\`
+${mermaid}\`\`\`
 
 ## Collections and Indexes
 
-| Collection | Status | Indexes |
+| Collection | Ownership | Indexes |
 | --- | --- | --- |
-${formatIndexesTable()}
+${rows.join("\n")}
 `;
 
-fs.writeFileSync(path.join(docsDir, "erd.md"), md);
-console.log("Generated docs/erd.mmd and docs/erd.md");
+fs.writeFileSync(path.join(docsDir, "erd.md"), markdown);
+console.log("Generated docs/erd.mmd and docs/erd.md from six active models");

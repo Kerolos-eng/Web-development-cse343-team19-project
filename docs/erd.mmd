@@ -43,33 +43,37 @@ erDiagram
         Date updatedAt
     }
 
-    COMMENTS_PLANNED {
-        ObjectId _id PK
+    COMMENTS {
         ObjectId postId FK "ref: Post"
         ObjectId authorId FK "ref: User"
-        ObjectId parentId FK "nullable, self-ref"
+        ObjectId parentId FK "ref: Comment"
         String body
-        String status "active | removed | deleted"
+        String status
+        Boolean isEdited
+        Array upvotes
+        Array downvotes
+        Number voteScore
+        Array reports
+        ObjectId _id PK
         Date createdAt
         Date updatedAt
     }
 
-    VOTES_PLANNED {
-        ObjectId _id PK
+    VOTES {
         ObjectId userId FK "ref: User"
         ObjectId postId FK "ref: Post"
-        Number value "+1 | -1"
+        Number value
+        ObjectId _id PK
         Date createdAt
     }
-
 
     USERS ||--o{ COMMUNITIES : "creates (creatorId)"
     USERS ||--o{ MEMBERSHIPS : "joins"
     COMMUNITIES ||--o{ MEMBERSHIPS : "has members"
     USERS ||--o{ POSTS : "authors"
     COMMUNITIES ||--o{ POSTS : "contains"
-    POSTS ||--o{ COMMENTS_PLANNED : "has comments"
-    USERS ||--o{ COMMENTS_PLANNED : "writes"
-    COMMENTS_PLANNED ||--o{ COMMENTS_PLANNED : "replies to (parentId)"
-    USERS ||--o{ VOTES_PLANNED : "casts"
-    POSTS ||--o{ VOTES_PLANNED : "receives"
+    POSTS ||--o{ COMMENTS : "has comments"
+    USERS ||--o{ COMMENTS : "writes"
+    COMMENTS ||--o{ COMMENTS : "replies to (parentId)"
+    USERS ||--o{ VOTES : "casts"
+    POSTS ||--o{ VOTES : "receives"

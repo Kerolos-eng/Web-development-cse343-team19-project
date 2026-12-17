@@ -214,6 +214,7 @@ async function deletePost({ id, user }) {
     throw postNotFound();
   }
 
+  await clearPostSummary(id);
   return { postId: updated._id, status: updated.status };
 }
 

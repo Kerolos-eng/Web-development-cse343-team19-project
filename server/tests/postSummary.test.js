@@ -7,6 +7,7 @@ const mockCreateMessage = jest.fn();
 const mockPostModel = {
   findById: jest.fn(),
   findByIdAndUpdate: jest.fn(),
+  findOneAndUpdate: jest.fn(),
 };
 
 jest.mock("../services/postModel", () => () => mockPostModel);
@@ -22,7 +23,10 @@ jest.mock("@anthropic-ai/sdk", () => {
 process.env.AI_RATE_LIMIT_MAX = "100";
 const app = require("../app");
 const User = require("../models/User");
-const { clearPostSummary } = require("../services/postSummary.service");
+const {
+  clearPostSummary,
+  getOrGeneratePostSummary,
+} = require("../services/postSummary.service");
 const { createSummaryRateLimiter } = require("../middleware/summaryRateLimit");
 const { MAX_BODY_CHARS } = require("../services/aiSummary.service");
 
@@ -34,6 +38,14 @@ function makeToken(userId = USER_1_ID) {
   return jwt.sign({ sub: userId }, process.env.JWT_SECRET, {
     expiresIn: "1h",
   });
+}
+
+async function waitForProvider(resolveAi) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (resolveAi()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("AI provider was not called");
 }
 
 describe("POST /api/posts/:id/summary", () => {
@@ -75,13 +87,29 @@ describe("POST /api/posts/:id/summary", () => {
     });
 
     mockPostModel.findByIdAndUpdate.mockImplementation(async (id, update) => {
-        const doc = postsStore.get(String(id));
-        if (!doc) return null;
-        if (update?.$set?.summary) {
-          doc.summary = { ...update.$set.summary };
+      const doc = postsStore.get(String(id));
+      if (!doc) return null;
+      if (update?.$set?.summary) {
+        doc.summary = { ...update.$set.summary };
+      }
+      return doc;
+    });
+
+    mockPostModel.findOneAndUpdate.mockImplementation(
+      async (filter, update) => {
+        const doc = postsStore.get(String(filter?._id));
+        if (
+          !doc ||
+          doc.status !== filter.status ||
+          doc.title !== filter.title ||
+          doc.body !== filter.body
+        ) {
+          return null;
         }
+        doc.summary = { ...update.$set.summary };
         return doc;
-      });
+      }
+    );
   });
 
   afterEach(() => {
@@ -220,6 +248,47 @@ describe("POST /api/posts/:id/summary", () => {
     expect(afterEdit.body.cached).toBe(false);
     expect(afterEdit.body.summary.text).toBe("- Updated summary after edit.");
     expect(mockCreateMessage).toHaveBeenCalledTimes(2);
+  });
+
+  test("does not cache a summary generated before an edit", async () => {
+    let releaseAi;
+    mockCreateMessage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseAi = resolve;
+        })
+    );
+
+    const pending = getOrGeneratePostSummary(POST_ID);
+
+    await waitForProvider(() => Boolean(releaseAi));
+    postsStore.get(POST_ID).body = "edited while summarizing";
+    await clearPostSummary(POST_ID);
+    releaseAi({ content: [{ type: "text", text: "- Stale summary." }] });
+
+    await expect(pending).rejects.toMatchObject({ code: "POST_CHANGED" });
+    expect(postsStore.get(POST_ID).summary.text).toBeNull();
+    expect(mockPostModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test("does not cache a summary after the post is removed", async () => {
+    let releaseAi;
+    mockCreateMessage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseAi = resolve;
+        })
+    );
+
+    const pending = getOrGeneratePostSummary(POST_ID);
+
+    await waitForProvider(() => Boolean(releaseAi));
+    postsStore.get(POST_ID).status = "removed";
+    releaseAi({ content: [{ type: "text", text: "- Stale summary." }] });
+
+    await expect(pending).rejects.toMatchObject({ code: "POST_REMOVED" });
+    expect(postsStore.get(POST_ID).summary.text).toBeNull();
+    expect(mockPostModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test("truncates long posts and isolates post text as data", async () => {

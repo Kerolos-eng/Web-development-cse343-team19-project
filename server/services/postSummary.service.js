@@ -4,23 +4,34 @@ const { summarizePost } = require("./aiSummary.service");
 
 // Deduplicates concurrent summary requests for the same postId
 const inFlightSummaries = new Map();
+const invalidationVersions = new Map();
 
-async function getOrGeneratePostSummary(postId, provider = null) {
-  const Post = getPostModel();
-  const post = await Post.findById(postId);
+function getInvalidationVersion(postId) {
+  return invalidationVersions.get(String(postId)) || 0;
+}
+
+function postLifecycleError(post) {
   if (!post) {
-    throw new AppError("POST_NOT_FOUND", "Post not found.", 404);
+    return new AppError("POST_NOT_FOUND", "Post not found.", 404);
   }
   if (post.status === "deleted") {
-    throw new AppError("POST_DELETED", "This post has been deleted.", 404);
+    return new AppError("POST_DELETED", "This post has been deleted.", 404);
   }
   if (post.status === "removed") {
-    throw new AppError(
+    return new AppError(
       "POST_REMOVED",
       "This post was removed by a moderator.",
       404
     );
   }
+  return null;
+}
+
+async function getOrGeneratePostSummary(postId, provider = null) {
+  const Post = getPostModel();
+  const post = await Post.findById(postId);
+  const lifecycleError = postLifecycleError(post);
+  if (lifecycleError) throw lifecycleError;
 
   const hasBody = Boolean(post.body && post.body.trim().length > 0);
   if (!hasBody) {
@@ -42,6 +53,7 @@ async function getOrGeneratePostSummary(postId, provider = null) {
   }
 
   const key = String(post._id);
+  const versionAtStart = getInvalidationVersion(key);
   if (inFlightSummaries.has(key)) {
     const sharedSummary = await inFlightSummaries.get(key);
     return { summary: sharedSummary, cached: true };
@@ -54,11 +66,34 @@ async function getOrGeneratePostSummary(postId, provider = null) {
     );
     const generatedAt = new Date();
 
-    const updated = await Post.findByIdAndUpdate(
-      post._id,
+    const current = await Post.findById(post._id);
+    const currentLifecycleError = postLifecycleError(current);
+    if (currentLifecycleError) throw currentLifecycleError;
+    if (
+      getInvalidationVersion(key) !== versionAtStart ||
+      current.title !== post.title ||
+      current.body !== post.body
+    ) {
+      throw new AppError(
+        "POST_CHANGED",
+        "This post changed while the summary was being generated. Please try again.",
+        409
+      );
+    }
+
+    const updated = await Post.findOneAndUpdate(
+      { _id: post._id, status: "active", title: post.title, body: post.body },
       { $set: { summary: { text, generatedAt } } },
       { new: true }
     );
+
+    if (!updated) {
+      throw new AppError(
+        "POST_CHANGED",
+        "This post changed while the summary was being generated. Please try again.",
+        409
+      );
+    }
 
     return {
       text: updated?.summary?.text || text,
@@ -82,6 +117,8 @@ async function getOrGeneratePostSummary(postId, provider = null) {
  */
 async function clearPostSummary(postId) {
   const Post = getPostModel();
+  const key = String(postId);
+  invalidationVersions.set(key, getInvalidationVersion(key) + 1);
   const update = Post.findByIdAndUpdate || Post.findOneAndUpdate;
   return update.call(
     Post,

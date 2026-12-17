@@ -144,6 +144,40 @@
       "name": "Communities",
       "item": [
         {
+          "name": "GET /communities",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/communities"
+          }
+        },
+        {
+          "name": "PATCH /communities/{name}",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/communities/{{communityName}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
           "name": "POST /communities",
           "request": {
             "method": "POST",

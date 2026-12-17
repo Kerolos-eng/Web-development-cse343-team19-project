@@ -14,6 +14,8 @@ describe("combined API documentation", () => {
     expect(res.body.openapi).toBe("3.0.3");
     for (const route of [
       "/posts/{id}/summary",
+      "/communities",
+      "/communities/{name}",
       "/communities/{name}/posts",
       "/feed",
       "/posts/{id}",
@@ -23,6 +25,8 @@ describe("combined API documentation", () => {
     ]) {
       expect(res.body.paths).toHaveProperty(route);
     }
+    expect(res.body.paths["/communities"].get).toBeDefined();
+    expect(res.body.paths["/communities/{name}"].patch).toBeDefined();
   });
 
   test("serves Swagger UI and a Postman request for AI summaries", async () => {
@@ -36,5 +40,7 @@ describe("combined API documentation", () => {
     const requests = flattenRequests(collection);
     expect(requests.length).toBeGreaterThanOrEqual(20);
     expect(requests.some((item) => item.name === "POST /posts/{id}/summary")).toBe(true);
+    expect(requests.some((item) => item.name === "GET /communities")).toBe(true);
+    expect(requests.some((item) => item.name === "PATCH /communities/{name}")).toBe(true);
   });
 });
