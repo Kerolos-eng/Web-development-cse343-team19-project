@@ -7,13 +7,28 @@ export async function listCommunities(signal) {
   return response.data.communities;
 }
 
-export async function createCommunity({ name, description }) {
-  const response = await api.post("/communities", { name, description });
+export async function createCommunity({
+  name,
+  description,
+  iconUrl,
+  bannerUrl,
+}) {
+  const response = await api.post("/communities", {
+    name,
+    description,
+    iconUrl,
+    bannerUrl,
+  });
   return response.data.community;
 }
 
 export async function getCommunity(name, signal) {
   const response = await api.get(communityPath(name), { signal });
+  return response.data.community;
+}
+
+export async function updateCommunity(name, fields) {
+  const response = await api.patch(communityPath(name), fields);
   return response.data.community;
 }
 

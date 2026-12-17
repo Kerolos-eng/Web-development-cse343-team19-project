@@ -1,0 +1,392 @@
+openapi: 3.0.3
+info:
+  title: Threadline - Posts API
+  version: 1.0.0
+  description: OpenAPI paths and schemas for Member 4 (Posts and Feed)
+servers:
+  - url: http://localhost:5000/api
+paths:
+  /communities/{name}/posts:
+    post:
+      tags:
+        - Posts
+      summary: Create a post in a community
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CommunityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePostRequest"
+      responses:
+        "201":
+          description: Post created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post:
+                    $ref: "#/components/schemas/PostDetails"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Community not found (COMMUNITY_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      tags:
+        - Posts
+      summary: List the active posts of a community
+      description: Cursor-paginated. A community without posts returns 200 with an empty list.
+      parameters:
+        - $ref: "#/components/parameters/CommunityName"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostListResponse"
+        "400":
+          description: Invalid sort, limit or cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Community not found (COMMUNITY_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /feed:
+    get:
+      tags:
+        - Posts
+      summary: Home feed
+      description: Posts from the communities the logged-in user has joined. Guests, and users with no memberships, get posts from all communities.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostListResponse"
+        "400":
+          description: Invalid sort, limit or cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /posts/{id}:
+    get:
+      tags:
+        - Posts
+      summary: Get a single post
+      description: Deleted and removed posts return 404.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post, with isAuthor and isModerator for the current user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post:
+                    $ref: "#/components/schemas/PostDetails"
+        "404":
+          description: Post not found (POST_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Posts
+      summary: Edit your own post
+      description: Only the author can edit, and only the body. Sets editedAt.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePostRequest"
+      responses:
+        "200":
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post:
+                    $ref: "#/components/schemas/PostDetails"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not the author (FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Post not found (POST_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Posts
+      summary: Delete a post
+      description: The author's delete sets status "deleted". The community creator (moderator) can also delete, which sets status "removed".
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: Post deleted or removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletePostResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Neither the author nor the community moderator (FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Post not found (POST_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CommunityName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+    PostId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum:
+          - new
+          - top
+        default: new
+    Cursor:
+      name: cursor
+      in: query
+      description: The nextCursor value of the previous page
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+  schemas:
+    CreatePostRequest:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+          example: My first post
+        body:
+          type: string
+          maxLength: 40000
+          example: Hello Threadline
+    UpdatePostRequest:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          maxLength: 40000
+          example: Edited text
+    PostAuthor:
+      type: object
+      nullable: true
+      properties:
+        _id:
+          type: string
+        username:
+          type: string
+        avatarUrl:
+          type: string
+    PostCommunity:
+      type: object
+      properties:
+        _id:
+          type: string
+        name:
+          type: string
+    PostItem:
+      type: object
+      properties:
+        _id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        score:
+          type: integer
+        commentCount:
+          type: integer
+        status:
+          type: string
+          enum:
+            - active
+            - removed
+            - deleted
+        editedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        communityId:
+          type: string
+        community:
+          $ref: "#/components/schemas/PostCommunity"
+        author:
+          $ref: "#/components/schemas/PostAuthor"
+    PostDetails:
+      allOf:
+        - $ref: "#/components/schemas/PostItem"
+        - type: object
+          properties:
+            summary:
+              type: object
+              properties:
+                text:
+                  type: string
+                  nullable: true
+                generatedAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+            isAuthor:
+              type: boolean
+            isModerator:
+              type: boolean
+    PostListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PostItem"
+        nextCursor:
+          type: string
+          nullable: true
+    DeletePostResponse:
+      type: object
+      properties:
+        postId:
+          type: string
+        status:
+          type: string
+          enum:
+            - deleted
+            - removed
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string

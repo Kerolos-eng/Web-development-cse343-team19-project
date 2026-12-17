@@ -1,6 +1,65 @@
+const mongoose = require("mongoose");
 const Community = require("../models/Community");
+const Membership = require("../models/Membership");
 const Post = require("../models/Post");
 const AppError = require("../errors/AppError");
+const canModerate = require("../utils/canModerate");
+
+const AUTHOR_FIELDS = "username avatarUrl";
+
+function invalidCursor() {
+  return new AppError("INVALID_CURSOR", "Invalid cursor", 400);
+}
+
+function encodeCursor(sort, post) {
+  const value = sort === "top" ? post.score : post.createdAt.toISOString();
+  return Buffer.from(
+    JSON.stringify({ v: value, id: String(post._id) })
+  ).toString("base64url");
+}
+
+function decodeCursor(sort, cursor) {
+  try {
+    const { v, id } = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    const value = sort === "top" ? v : new Date(v);
+    const validValue =
+      sort === "top" ? Number.isFinite(value) : !Number.isNaN(value.getTime());
+
+    if (!validValue || !mongoose.isObjectIdOrHexString(id)) {
+      throw invalidCursor();
+    }
+    return { value, id: new mongoose.Types.ObjectId(id) };
+  } catch {
+    throw invalidCursor();
+  }
+}
+
+function sortSpec(sort) {
+  return sort === "top" ? { score: -1, _id: -1 } : { createdAt: -1, _id: -1 };
+}
+
+function afterCursor(sort, { value, id }) {
+  const field = sort === "top" ? "score" : "createdAt";
+  return {
+    $or: [{ [field]: { $lt: value } }, { [field]: value, _id: { $lt: id } }],
+  };
+}
+
+function formatPost(post) {
+  const { authorId, communityId, ...rest } = post;
+  return {
+    ...rest,
+    communityId: communityId._id,
+    community: { _id: communityId._id, name: communityId.name },
+    author: authorId
+      ? {
+          _id: authorId._id,
+          username: authorId.username,
+          avatarUrl: authorId.avatarUrl,
+        }
+      : null,
+  };
+}
 
 async function createPost({ user, communityName, title, body }) {
   const community = await Community.findOne({ name: communityName });
@@ -27,6 +86,140 @@ async function createPost({ user, communityName, title, body }) {
   };
 }
 
+async function listPosts({ filter, sort, cursor, limit }) {
+  const query = { ...filter, status: "active" };
+  if (cursor) {
+    Object.assign(query, afterCursor(sort, decodeCursor(sort, cursor)));
+  }
+
+  const posts = await Post.find(query)
+    .sort(sortSpec(sort))
+    .limit(limit + 1)
+    .select("-summary")
+    .populate("authorId", AUTHOR_FIELDS)
+    .populate("communityId", "name")
+    .lean();
+
+  const hasMore = posts.length > limit;
+  const page = hasMore ? posts.slice(0, limit) : posts;
+
+  return {
+    items: page.map(formatPost),
+    nextCursor: hasMore ? encodeCursor(sort, page[page.length - 1]) : null,
+  };
+}
+
+async function getCommunityPosts({ communityName, sort, cursor, limit }) {
+  const community = await Community.findOne({ name: communityName });
+
+  if (!community) {
+    throw new AppError("COMMUNITY_NOT_FOUND", "Community not found", 404);
+  }
+
+  return listPosts({
+    filter: { communityId: community._id },
+    sort,
+    cursor,
+    limit,
+  });
+}
+
+async function getFeed({ user, sort, cursor, limit }) {
+  const filter = {};
+
+  if (user) {
+    const joined = await Membership.distinct("communityId", {
+      userId: user._id,
+    });
+    if (joined.length > 0) {
+      filter.communityId = { $in: joined };
+    }
+  }
+
+  return listPosts({ filter, sort, cursor, limit });
+}
+
+async function getPostById({ id, user }) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new AppError("POST_NOT_FOUND", "Post not found", 404);
+  }
+
+  const post = await Post.findOne({ _id: id, status: "active" })
+    .populate("authorId", AUTHOR_FIELDS)
+    .populate("communityId", "name creatorId")
+    .lean();
+
+  if (!post) {
+    throw new AppError("POST_NOT_FOUND", "Post not found", 404);
+  }
+
+  return {
+    ...formatPost(post),
+    isAuthor: Boolean(user) && String(post.authorId?._id) === String(user._id),
+    isModerator: canModerate(user, post.communityId),
+  };
+}
+
+function postNotFound() {
+  return new AppError("POST_NOT_FOUND", "Post not found", 404);
+}
+
+async function updatePost({ id, user, body }) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw postNotFound();
+  }
+
+  const updated = await Post.findOneAndUpdate(
+    { _id: id, authorId: user._id, status: "active" },
+    { $set: { body, editedAt: new Date() } },
+    { new: true, runValidators: true }
+  );
+
+  if (!updated) {
+    const exists = await Post.exists({ _id: id, status: "active" });
+    if (exists) {
+      throw new AppError("FORBIDDEN", "Not authorized to edit this post", 403);
+    }
+    throw postNotFound();
+  }
+
+  return getPostById({ id, user });
+}
+
+async function deletePost({ id, user }) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw postNotFound();
+  }
+
+  const post = await Post.findOne({ _id: id, status: "active" }).lean();
+  if (!post) {
+    throw postNotFound();
+  }
+
+  const community = await Community.findById(post.communityId);
+  const isAuthor = String(post.authorId) === String(user._id);
+
+  if (!isAuthor && !canModerate(user, community)) {
+    throw new AppError("FORBIDDEN", "Not authorized to delete this post", 403);
+  }
+
+  const updated = await Post.findOneAndUpdate(
+    { _id: id, status: "active" },
+    { $set: { status: isAuthor ? "deleted" : "removed" } },
+    { new: true }
+  );
+  if (!updated) {
+    throw postNotFound();
+  }
+
+  return { postId: updated._id, status: updated.status };
+}
+
 module.exports = {
   createPost,
+  getCommunityPosts,
+  getFeed,
+  getPostById,
+  updatePost,
+  deletePost,
 };

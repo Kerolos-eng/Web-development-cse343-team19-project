@@ -1,5 +1,8 @@
 const communityService = require("../services/community.service");
-const { createCommunitySchema } = require("../validators/community.validator");
+const {
+  createCommunitySchema,
+  updateCommunitySchema,
+} = require("../validators/community.validator");
 
 function getUserId(req) {
   if (!req.user) {
@@ -34,9 +37,24 @@ async function createCommunity(req, res, next) {
       userId,
       name: parsed.data.name,
       description: parsed.data.description,
+      iconUrl: parsed.data.iconUrl,
+      bannerUrl: parsed.data.bannerUrl,
     });
 
     return res.status(201).json({ community });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function listCommunities(req, res, next) {
+  try {
+    const currentUserId = getUserId(req);
+    const communities = await communityService.listCommunities({
+      currentUserId,
+    });
+
+    return res.status(200).json({ communities });
   } catch (err) {
     return next(err);
   }
@@ -50,6 +68,41 @@ async function getCommunityByName(req, res, next) {
     const community = await communityService.getCommunityByName({
       name,
       currentUserId,
+    });
+
+    return res.status(200).json({ community });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function updateCommunity(req, res, next) {
+  try {
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(401).json({
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Authentication required",
+        },
+      });
+    }
+
+    const parsed = updateCommunitySchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: parsed.error.issues[0].message,
+        },
+      });
+    }
+
+    const name = req.params.name.trim();
+    const community = await communityService.updateCommunity({
+      userId,
+      name,
+      updates: parsed.data,
     });
 
     return res.status(200).json({ community });
@@ -100,23 +153,11 @@ async function leaveCommunity(req, res, next) {
   }
 }
 
-async function listCommunities(req, res, next) {
-  try {
-    const currentUserId = getUserId(req);
-    const communities = await communityService.listCommunities({
-      currentUserId,
-    });
-
-    return res.status(200).json({ communities });
-  } catch (err) {
-    return next(err);
-  }
-}
-
 module.exports = {
   createCommunity,
   listCommunities,
   getCommunityByName,
+  updateCommunity,
   joinCommunity,
   leaveCommunity,
 };
